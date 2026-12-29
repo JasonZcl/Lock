@@ -3,6 +3,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Lock.Core.Native;
 
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public static partial class NativeMethods
 {
     public const uint PROCESS_SUSPEND_RESUME = 0x0800;

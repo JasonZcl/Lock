@@ -7,6 +7,7 @@ using FileSecurity = Lock.Core.Native.FileSecurity;
 
 namespace Lock.Core.Services;
 
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public static class FolderLocker
 {
     private static readonly SecurityIdentifier SystemSid = new(WellKnownSidType.LocalSystemSid, null);

@@ -40,7 +40,7 @@ public sealed class AgentHub
             for (var i = _clients.Count - 1; i >= 0; i--)
             {
                 var c = _clients[i];
-                if (c.SessionId != sessionId || !c.IsConnected) continue;
+                if (c.SessionId != sessionId || !c.IsConnected || !c.CanPrompt) continue;
                 if (IsGenuine(c)) return c;
                 fallback ??= c;
             }

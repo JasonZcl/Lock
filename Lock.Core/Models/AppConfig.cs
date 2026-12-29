@@ -3,8 +3,7 @@ using System.Text.Json.Serialization;
 namespace Lock.Core.Models;
 
 /// <summary>
-/// 服务端持久化到 %ProgramData%\AppLock\config.json 的全部配置。
-/// 只有服务（SYSTEM）能读写；托盘程序通过管道拿到的只有 <see cref="Settings"/> 部分。
+/// Windows 服务或 macOS 本地代理保存的完整配置。管理界面只接收设置和目录状态。
 /// </summary>
 public sealed class AppConfig
 {
@@ -25,7 +24,7 @@ public sealed class AppConfig
 
 public sealed class LockedFolder
 {
-    /// <summary>完整路径（已规范化，无结尾反斜杠）。</summary>
+    /// <summary>规范化后的绝对路径。</summary>
     public string Path { get; set; } = "";
 
     public string DisplayName { get; set; } = "";
@@ -33,6 +32,7 @@ public sealed class LockedFolder
     /// <summary>锁定前的安全描述符（SDDL：所有者 + 组 + DACL），解锁时据此恢复。</summary>
     public string? OriginalSddl { get; set; }
     public List<FolderAclEntry> AclEntries { get; set; } = [];
+    public MacPermission? MacPermission { get; set; }
     public bool LockPending { get; set; }
 
     public bool Locked { get; set; }
@@ -40,6 +40,9 @@ public sealed class LockedFolder
     /// <summary>最近一次解锁时间（UTC），用于自动重新锁定。</summary>
     public DateTime? UnlockedAtUtc { get; set; }
 }
+
+/// <summary>macOS 文件夹的原始权限和身份，恢复时必须同时匹配。</summary>
+public sealed record MacPermission(string Identity, int Mode);
 
 public sealed class FolderAclEntry
 {
@@ -72,6 +75,13 @@ public sealed class LockSettings
 
     /// <summary>文件夹解锁后多少分钟自动重新锁定（0 表示不自动锁，直到注销/手动锁定）。</summary>
     public int FolderRelockMinutes { get; set; } = 10;
+
+    public LockSettings Copy()
+    {
+        var copy = (LockSettings)MemberwiseClone();
+        copy.LockedApps = LockedApps.Select(app => app.Copy()).ToList();
+        return copy;
+    }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<MatchMode>))]
@@ -86,7 +96,9 @@ public enum MatchMode
 
 public sealed class LockedApp
 {
-    /// <summary>可执行文件名（小写，含 .exe）。</summary>
+    public LockedApp Copy() => (LockedApp)MemberwiseClone();
+
+    /// <summary>可执行文件名或 macOS 应用包名（含 .exe 或 .app）。</summary>
     public string ExeName { get; set; } = "";
 
     /// <summary>可执行文件完整路径。MatchMode = FullPath 时必填。</summary>

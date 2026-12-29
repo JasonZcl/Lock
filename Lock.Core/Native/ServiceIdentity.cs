@@ -4,6 +4,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Lock.Core.Native;
 
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 internal static partial class ServiceIdentity
 {
     public static bool Matches(string serviceName, uint processId, string expectedPath, out string? error)

@@ -7,7 +7,7 @@ using Lock.Core.Models;
 namespace Lock.Core.Services;
 
 /// <summary>
-/// 配置文件与日志的存放位置及读写。目录位于 ProgramData，仅 SYSTEM 与管理员可访问。
+/// 配置文件与日志。Windows 使用受保护的 ProgramData，macOS 使用用户私有目录。
 /// </summary>
 public static class ConfigStore
 {
@@ -23,7 +23,30 @@ public static class ConfigStore
     public static string DataDirectory { get; } =
         Environment.GetEnvironmentVariable("APPLOCK_DATA") is { Length: > 0 } d
             ? Path.GetFullPath(d)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AppLock");
+            : OperatingSystem.IsMacOS()
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "AppLock")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AppLock");
+
+    public static void EnsureDataDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(DataDirectory);
+            return;
+        }
+        const UnixFileMode personal = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        var directory = Directory.CreateDirectory(DataDirectory, personal);
+        if (directory.LinkTarget != null) throw new IOException("数据目录不能是符号链接");
+        if (directory.UnixFileMode != personal) directory.UnixFileMode = personal;
+    }
+
+    internal static string NormalizeApplicationPath(string path)
+    {
+        if (OperatingSystem.IsWindows()) return FolderLocker.Normalize(path);
+        if (!Path.IsPathFullyQualified(path) || !path.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("应用规则无效");
+        return Path.GetFullPath(path);
+    }
 
     public static string ConfigPath { get; } = Path.Combine(DataDirectory, "config.json");
     public static string BackupPath { get; } = ConfigPath + ".bak";
@@ -85,6 +108,12 @@ public static class ConfigStore
 
     public static void AppendLog(string path, string text)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            if (new FileInfo(path).LinkTarget != null) throw new IOException("日志目标不安全");
+            File.AppendAllText(path, text);
+            return;
+        }
         using var guard = PathGuard.Pin(DataDirectory);
         using var file = Lock.Core.Native.FileSecurity.Open(path, additionalAccess: 4, createNew: !File.Exists(path));
         if (file.IsDirectory || file.LinkCount != 1) throw new IOException("日志目标不安全");
@@ -112,13 +141,21 @@ public static class ConfigStore
             if (app == null || string.IsNullOrWhiteSpace(app.ExeName) || !Enum.IsDefined(app.MatchMode)
                 || (app.MatchMode == MatchMode.FullPath && string.IsNullOrWhiteSpace(app.FullPath)))
                 throw new InvalidDataException("应用规则无效");
-            if (app.MatchMode == MatchMode.FullPath) FolderLocker.Normalize(app.FullPath!);
+            if (app.MatchMode == MatchMode.FullPath) NormalizeApplicationPath(app.FullPath!);
         }
         foreach (var folder in config.Folders)
         {
             if (folder == null || string.IsNullOrWhiteSpace(folder.Path) || folder.AclEntries == null || folder.AclEntries.Count > 10000
                 || folder.AclEntries.Any(entry => entry == null || entry.RelativePath == null || string.IsNullOrEmpty(entry.Sddl) || string.IsNullOrEmpty(entry.Identity)))
                 throw new InvalidDataException("文件夹恢复记录无效");
+            if (!OperatingSystem.IsWindows())
+            {
+                if (!Path.IsPathFullyQualified(folder.Path) || folder.Path != Path.GetFullPath(folder.Path)
+                    || folder.MacPermission is not { Mode: > 0 and <= 511, Identity.Length: > 0 }
+                    || folder.AclEntries.Count != 0 || folder.OriginalSddl != null)
+                    throw new InvalidDataException("文件夹恢复记录无效");
+                continue;
+            }
             FolderLocker.Normalize(folder.Path);
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in folder.AclEntries)
@@ -137,7 +174,7 @@ public static class ConfigStore
     {
         lock (Sync)
         {
-            Directory.CreateDirectory(DataDirectory);
+            EnsureDataDirectory();
             Validate(config);
             var content = JsonSerializer.SerializeToUtf8Bytes(config, JsonOptions);
             if (content.Length > 64 * 1024 * 1024) throw new InvalidDataException("配置文件超过 64 MB，已取消修改");
@@ -171,7 +208,9 @@ public static class ConfigStore
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.WriteThrough };
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var stream = new FileStream(temporary, options))
             {
                 stream.Write(content);
                 stream.Flush(flushToDisk: true);
@@ -188,6 +227,7 @@ public static class ConfigStore
     /// 创建数据目录并收紧 ACL：仅 SYSTEM 与 Administrators 可访问，普通用户无法读取密码哈希。
     /// 需要管理员权限。
     /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public static void EnsureSecuredDirectory()
     {
         if (!FolderLocker.EnsurePrivileges()) throw new UnauthorizedAccessException("缺少保护配置目录的管理员特权");

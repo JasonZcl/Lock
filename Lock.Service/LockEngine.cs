@@ -106,14 +106,12 @@ public sealed class LockEngine : IDisposable
     private void OnProcessStarted(ProcessMonitor.ProcessInfo info)
     {
         if (info.CreatedAt == null || NativeMethods.GetProcessCreationTime(info.Pid) != info.CreatedAt) return;
-        var settings = _config.GetSettings();
-        if (settings.Paused || !_config.HasPassword) return;
-
-        var app = settings.LockedApps.FirstOrDefault(a => a.Matches(info.ExeName, info.FullPath));
+        var settings = _config.MatchApplication(info.ExeName, info.FullPath);
+        var app = settings.App;
         if (app == null)
         {
             // 同名但路径不同的程序不拦截，记一条诊断日志方便排查“为什么没锁住”
-            if (settings.LockedApps.Any(a => a.Enabled && a.ExeName == info.ExeName))
+            if (settings.NameMatched)
                 ServiceLog.Info($"路径不匹配，未拦截：pid={info.Pid} {info.FullPath}");
             return;
         }
@@ -212,7 +210,7 @@ public sealed class LockEngine : IDisposable
                 return new UnlockResultData { Success = false, Remaining = 0 };
 
             success = _config.VerifyPassword(password);
-            var max = Math.Max(1, _config.GetSettings().MaxAttempts);
+            var max = Math.Max(1, _config.MaxAttempts);
 
             if (success)
             {
@@ -270,7 +268,7 @@ public sealed class LockEngine : IDisposable
         {
             lost = _pending.Values.Where(p => p.Agent == client).ToList();
             foreach (var p in lost) _pending.Remove(p.RequestId);
-            if (!_agents.All().Any(agent => agent.SessionId == client.SessionId && agent.IsConnected))
+            if (!_agents.All().Any(agent => agent.CanPrompt && agent.SessionId == client.SessionId && agent.IsConnected))
             {
                 var prefix = $"session:{client.SessionId}|";
                 foreach (var key in _lastUnlock.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).ToList()) _lastUnlock.Remove(key);

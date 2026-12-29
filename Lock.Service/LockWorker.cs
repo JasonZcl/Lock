@@ -1,3 +1,5 @@
+using Lock.Core.Services;
+
 namespace Lock.Service;
 
 /// <summary>
@@ -15,7 +17,7 @@ public sealed class LockWorker : BackgroundService
         if (!Lock.Core.Ipc.Protocol.AllowDebugClients) Lock.Core.Services.ConfigStore.EnsureSecuredDirectory();
         ServiceLog.Info("服务启动");
 
-        _config = new ConfigManager();
+        _config = new ConfigManager(ServiceLog.Info);
         _agents = new AgentHub();
         _engine = new LockEngine(_config, _agents);
         _engine.Start();

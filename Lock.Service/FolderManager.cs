@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Lock.Core.Ipc;
 using Lock.Core.Models;
 using Lock.Core.Services;
@@ -14,6 +15,7 @@ public sealed class FolderManager : IDisposable
     private readonly AgentHub _agents;
     private readonly object _opLock = new();
     private readonly Timer _relockTimer;
+    private readonly ConcurrentDictionary<string, string> _problems = new(StringComparer.OrdinalIgnoreCase);
 
     public event Action? Changed;
 
@@ -35,7 +37,7 @@ public sealed class FolderManager : IDisposable
         if (!FolderLocker.EnsurePrivileges())
             ServiceLog.Error("无法启用 SeRestorePrivilege，文件夹锁不可用（服务未以 SYSTEM 运行？）");
 
-        foreach (var f in _config.GetFoldersSnapshot())
+        foreach (var f in _config.GetFoldersSnapshot(includeAcl: false))
         {
             var err = DoLock(f.Path, LogEvents.FolderLocked, "服务启动");
             if (err != null) ServiceLog.Error($"启动时锁定失败 {f.Path}: {err}");
@@ -48,8 +50,8 @@ public sealed class FolderManager : IDisposable
     public FolderStatusData Status(string path)
     {
         path = SafeNormalize(path) ?? path;
-        var relock = _config.GetSettings().FolderRelockMinutes;
-        var f = _config.GetFoldersSnapshot().FirstOrDefault(x => PathEquals(x.Path, path));
+        var relock = _config.FolderRelockMinutes;
+        var f = _config.GetFoldersSnapshot(includeAcl: false, path: path).FirstOrDefault();
         return new FolderStatusData
         {
             Managed = f != null,
@@ -61,21 +63,25 @@ public sealed class FolderManager : IDisposable
 
     public FolderListData List()
     {
-        var relock = _config.GetSettings().FolderRelockMinutes;
+        var relock = _config.FolderRelockMinutes;
         return new FolderListData
         {
-            Folders = _config.GetFoldersSnapshot()
+            Folders = _config.GetFoldersSnapshot(includeAcl: false)
                 .OrderBy(f => f.DisplayName, StringComparer.CurrentCultureIgnoreCase)
                 .Select(f => ToInfo(f, relock)).ToList(),
         };
     }
 
-    private static FolderInfo ToInfo(LockedFolder f, int relockMinutes)
+    private FolderInfo ToInfo(LockedFolder f, int relockMinutes)
     {
         int? relockIn = null;
         if (!f.Locked && relockMinutes > 0 && f.UnlockedAtUtc != null)
             relockIn = Math.Max(0, (int)(f.UnlockedAtUtc.Value.AddMinutes(relockMinutes) - DateTime.UtcNow).TotalSeconds);
-        return new FolderInfo { Path = f.Path, DisplayName = f.DisplayName, Locked = f.Locked, RelockInSeconds = relockIn };
+        return new FolderInfo
+        {
+            Path = f.Path, DisplayName = f.DisplayName, Locked = f.Locked, RelockInSeconds = relockIn,
+            Problem = _problems.GetValueOrDefault(f.Path) ?? (f.LockPending ? "PermissionPending" : null),
+        };
     }
 
     // ---- 操作（返回 null 表示成功，否则为错误信息）----
@@ -99,7 +105,11 @@ public sealed class FolderManager : IDisposable
             var error = DoLock(norm, LogEvents.FolderLocked, user);
             if (error != null)
             {
-                _config.UpdateFolders(list => (list.RemoveAll(folder => PathEquals(folder.Path, norm) && folder.AclEntries.Count == 0 && !folder.LockPending) > 0, 0));
+                if (_config.UpdateFolders(list =>
+                {
+                    var removed = list.RemoveAll(folder => PathEquals(folder.Path, norm) && folder.AclEntries.Count == 0 && !folder.LockPending) > 0;
+                    return (removed, removed);
+                })) _problems.TryRemove(norm, out _);
                 return error;
             }
             Changed?.Invoke();
@@ -115,6 +125,7 @@ public sealed class FolderManager : IDisposable
             var error = DoUnlock(norm, LogEvents.FolderUnlocked, user, removing: true);
             if (error != null) return error;
             _config.UpdateFolders(list => (list.RemoveAll(folder => PathEquals(folder.Path, norm)) > 0, 0));
+            _problems.TryRemove(norm, out _);
             Log(LogEvents.FolderRemoved, norm, user);
             Changed?.Invoke();
             return null;
@@ -142,7 +153,7 @@ public sealed class FolderManager : IDisposable
         lock (_opLock)
         {
             if (_agents.All().Any(c => c.IsConnected && (AgentHub.IsGenuine(c) || Protocol.AllowDebugClients))) return;
-            foreach (var f in _config.GetFoldersSnapshot().Where(f => !f.Locked))
+            foreach (var f in _config.GetFoldersSnapshot(includeAcl: false).Where(f => !f.Locked))
                 any |= DoLock(f.Path, LogEvents.FolderRelocked, "托盘程序断开") == null;
         }
         if (any) Changed?.Invoke();
@@ -153,10 +164,10 @@ public sealed class FolderManager : IDisposable
         var any = false;
         lock (_opLock)
         {
-            var minutes = _config.GetSettings().FolderRelockMinutes;
+            var minutes = _config.FolderRelockMinutes;
             if (minutes <= 0) return;
             var deadline = DateTime.UtcNow.AddMinutes(-minutes);
-            foreach (var f in _config.GetFoldersSnapshot().Where(f => !f.Locked && f.UnlockedAtUtc != null && f.UnlockedAtUtc <= deadline))
+            foreach (var f in _config.GetFoldersSnapshot(includeAcl: false).Where(f => !f.Locked && f.UnlockedAtUtc != null && f.UnlockedAtUtc <= deadline))
                 any |= DoLock(f.Path, LogEvents.FolderRelocked, "到期") == null;
         }
         if (any) Changed?.Invoke();
@@ -164,22 +175,30 @@ public sealed class FolderManager : IDisposable
 
     // ---- 底层 ----
 
+    private string ReportProblem(string path, string? user, string reason)
+    {
+        if (_problems.GetValueOrDefault(path) != reason)
+        {
+            _problems[path] = reason;
+            Log(LogEvents.FolderError, path, user, reason);
+            Changed?.Invoke();
+        }
+        return reason;
+    }
+
     private string? DoLock(string path, string evt, string? user)
     {
         lock (_opLock)
         {
-            var folder = _config.GetFoldersSnapshot().FirstOrDefault(f => PathEquals(f.Path, path));
+            var folder = _config.GetFoldersSnapshot(path: path).FirstOrDefault();
             if (folder == null) return "该文件夹不在列表中";
             if (!Directory.Exists(path))
-            {
-                Log(LogEvents.FolderError, path, user, "文件夹不存在");
-                return "文件夹不存在（已被移动或删除？）";
-            }
+                return ReportProblem(path, user, "文件夹不存在（已被移动或删除？）");
 
             try
             {
                 if (folder.AclEntries.Count == 0 && FolderLocker.IsLockedOnDisk(path))
-                    return "旧版本文件夹需要先用密码解锁一次，再重新锁定以升级子文件保护";
+                    return ReportProblem(path, user, "旧版本文件夹需要先用密码解锁一次，再重新锁定以升级子文件保护");
                 using var session = FolderLockSession.Capture(path,
                     folder.AclEntries.Count > 0 && (folder.Locked || folder.LockPending) ? folder.AclEntries : null);
                 var originals = session.Entries;
@@ -222,13 +241,13 @@ public sealed class FolderManager : IDisposable
                     throw;
                 }
                 if (!folder.Locked || folder.LockPending) Log(evt, path, user);
+                _problems.TryRemove(path, out _);
                 return null;
             }
             catch (Exception ex)
             {
                 ServiceLog.Error($"锁定失败 {path}", ex);
-                Log(LogEvents.FolderError, path, user, "锁定失败：" + ex.Message);
-                return "锁定失败：" + ex.Message;
+                return ReportProblem(path, user, "锁定失败：" + ex.Message);
             }
         }
     }
@@ -237,12 +256,12 @@ public sealed class FolderManager : IDisposable
     {
         lock (_opLock)
         {
-            var folder = _config.GetFoldersSnapshot().FirstOrDefault(f => PathEquals(f.Path, path));
+            var folder = _config.GetFoldersSnapshot(path: path).FirstOrDefault();
             if (folder == null) return "该文件夹不在列表中";
 
             // 移除时即使目录已不存在也允许（只是从列表删掉）
             if (!Directory.Exists(path)) return removing && !folder.Locked && !folder.LockPending
-                ? null : "文件夹不存在或不可访问，已保留原始权限记录";
+                ? null : ReportProblem(path, user, "文件夹不存在或不可访问，已保留原始权限记录");
 
             try
             {
@@ -257,13 +276,13 @@ public sealed class FolderManager : IDisposable
                     return (true, 0);
                 });
                 if (!removing) Log(evt, path, user);
+                _problems.TryRemove(path, out _);
                 return null;
             }
             catch (Exception ex)
             {
                 ServiceLog.Error($"解锁失败 {path}", ex);
-                Log(LogEvents.FolderError, path, user, "解锁失败：" + ex.Message);
-                return "解锁失败：" + ex.Message;
+                return ReportProblem(path, user, "解锁失败：" + ex.Message);
             }
         }
     }

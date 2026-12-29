@@ -5,6 +5,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Lock.Core.Native;
 
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 internal sealed partial class FileSecurity : IDisposable
 {
     private readonly SafeFileHandle _handle;

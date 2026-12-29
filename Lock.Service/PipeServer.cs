@@ -44,20 +44,32 @@ public sealed class PipeServer
         }
     }
 
-    private async Task AcceptAsync(NamedPipeServerStream pipe, CancellationToken ct)
+    private async Task AcceptAsync(NamedPipeServerStream initial, CancellationToken ct)
     {
-        while (!ct.IsCancellationRequested)
+        var pipe = initial;
+        try
         {
-            await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
-            try
+            while (!ct.IsCancellationRequested)
             {
-                await ServeAsync(pipe, ct).ConfigureAwait(false);
-            }
-            finally
-            {
-                if (pipe.IsConnected) pipe.Disconnect();
+                try
+                {
+                    await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
+                    await ServeAsync(pipe, ct).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    // A short-lived client can close between the native accept and the first read.
+                }
+                ct.ThrowIfCancellationRequested();
+                // A broken stream reports IsConnected=false but cannot accept again.
+                // Rotate the handle so late writes cannot reach a different client. Create
+                // the next listener first to keep ownership of the pipe name at all times.
+                var next = CreatePipe(firstInstance: false);
+                pipe.Dispose();
+                pipe = next;
             }
         }
+        finally { pipe.Dispose(); }
     }
 
     private static NamedPipeServerStream CreatePipe(bool firstInstance)
@@ -100,7 +112,7 @@ public sealed class PipeServer
 
     private async Task ServeAsync(NamedPipeServerStream pipe, CancellationToken ct)
     {
-        using var client = new ClientSession(pipe);
+        using var client = new ClientSession(pipe) { CanPrompt = false };
         if (!AgentHub.IsGenuine(client) && !Protocol.AllowDebugClients) return;
         ServiceLog.Info($"客户端连接：#{client.Id} pid={client.ProcessId} session={client.SessionId} user={client.UserName}");
         _agents.Add(client);
@@ -130,9 +142,9 @@ public sealed class PipeServer
 
         JsonObject result = type switch
         {
-            Protocol.Hello => Ok(new HelloData { HasPassword = _config.HasPassword, SessionId = client.SessionId }),
+            Protocol.Hello => HandleHello(client, Get<HelloRequest>(data)),
             Protocol.GetStatus => Ok(Status()),
-            Protocol.Setup => HandleSetup(Get<PasswordData>(data)),
+            Protocol.Setup => HandleSetup(client, Get<PasswordData>(data)),
             Protocol.Login => HandleLogin(client, Get<PasswordData>(data)),
             Protocol.Logout => Do(() => _config.Logout(token, client.Id)),
             Protocol.ResetPassword => HandleReset(client, Get<ResetPasswordData>(data)),
@@ -150,7 +162,7 @@ public sealed class PipeServer
             // 以下需要登录
             Protocol.GetSettings => Auth(client, token, () => Ok(_config.GetSettings())),
             Protocol.SetSettings => Auth(client, token, () => HandleSetSettings(client, Get<LockSettings>(data))),
-            Protocol.ChangePassword => Auth(client, token, () => HandleChangePassword(client, Get<PasswordData>(data))),
+            Protocol.ChangePassword => HandleChangePassword(client, token, Get<PasswordData>(data)),
             Protocol.GetLog => Auth(client, token, () => HandleGetLog(Get<GetLogData>(data))),
 
             _ => Fail("未知请求类型：" + type),
@@ -171,11 +183,17 @@ public sealed class PipeServer
         };
     }
 
-    private JsonObject HandleSetup(PasswordData d)
+    private JsonObject HandleHello(ClientSession client, HelloRequest request)
+    {
+        client.CanPrompt = !request.FolderCommand;
+        return Ok(new HelloData { HasPassword = _config.HasPassword, SessionId = client.SessionId });
+    }
+
+    private JsonObject HandleSetup(ClientSession client, PasswordData d)
     {
         if (PasswordHasher.NewPasswordError(d.Password) is { } error) return Fail(error);
         var key = _config.Setup(d.Password);
-        return key == null ? Fail("密码已设置，不能重复初始化") : Ok(new RecoveryKeyData { RecoveryKey = key });
+        return key == null ? Fail("密码已设置，不能重复初始化") : CredentialsChanged(client, key);
     }
 
     private JsonObject HandleLogin(ClientSession client, PasswordData d)
@@ -199,14 +217,22 @@ public sealed class PipeServer
         if (key == null) return Fail("恢复密钥不正确");
 
         LogStore.Append(new LogEntry { Event = LogEvents.PasswordReset, SessionId = client.SessionId, User = client.UserName });
-        return Ok(new RecoveryKeyData { RecoveryKey = key });
+        return CredentialsChanged(client, key);
     }
 
-    private JsonObject HandleChangePassword(ClientSession client, PasswordData d)
+    private JsonObject HandleChangePassword(ClientSession client, string? token, PasswordData d)
     {
         if (PasswordHasher.NewPasswordError(d.Password) is { } error) return Fail(error);
-        var key = _config.ChangePassword(d.Password);
+        var key = _config.ChangePassword(d.Password, token, client.Id);
+        if (key == null) return Fail("未登录或登录已过期", "unauthorized");
         LogStore.Append(new LogEntry { Event = LogEvents.PasswordChanged, SessionId = client.SessionId, User = client.UserName });
+        return CredentialsChanged(client, key);
+    }
+
+    private JsonObject CredentialsChanged(ClientSession client, string key)
+    {
+        foreach (var other in _agents.All().Where(c => c != client))
+            _ = other.SendEventAsync(Protocol.EvCredentialsChanged, new { });
         return Ok(new RecoveryKeyData { RecoveryKey = key });
     }
 
@@ -241,6 +267,7 @@ public sealed class PipeServer
         // 管理界面已登录 → 免密；右键菜单 → 必须给密码（同样受暴力破解锁定约束）
         if (!_config.ValidateToken(token, client.Id))
         {
+            if (d.Password == null) return Fail("未登录或登录已过期", "unauthorized");
             if (_config.LockoutRemainingSeconds is { } locked)
                 return Fail($"错误次数过多，请 {locked} 秒后再试", "lockout");
             if (string.IsNullOrEmpty(d.Password) || !_config.VerifyPassword(d.Password))
@@ -255,7 +282,9 @@ public sealed class PipeServer
     private static JsonObject Result(string? error) => error == null ? Ok(new { }) : Fail(error);
 
     private JsonObject HandleAttempt(ClientSession client, UnlockAttemptData d)
-        => Ok(_engine.Attempt(client, d.RequestId, d.Password));
+        => _config.LockoutRemainingSeconds is { } seconds
+            ? Fail($"错误次数过多，请 {seconds} 秒后再试", "lockout")
+            : Ok(_engine.Attempt(client, d.RequestId, d.Password));
 
     // ---- 小工具 ----
 

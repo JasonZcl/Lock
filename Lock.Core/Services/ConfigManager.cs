@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
 using Lock.Core.Models;
-using Lock.Core.Services;
 
-namespace Lock.Service;
+namespace Lock.Core.Services;
 
 /// <summary>
 /// 内存中的配置 + 管理登录 token。所有修改都会立即落盘。
@@ -15,19 +14,33 @@ public sealed class ConfigManager
     private AppConfig _config;
     private readonly Dictionary<string, (DateTime Expires, int ClientId)> _tokens = new();
 
-    public ConfigManager()
+    private readonly Action<string>? _diagnostic;
+
+    public ConfigManager(Action<string>? diagnostic = null)
     {
+        _diagnostic = diagnostic;
         _config = ConfigStore.Load();
     }
 
     public bool HasPassword { get { lock (_sync) return _config.HasPassword; } }
+    public int FolderRelockMinutes { get { lock (_sync) return _config.Settings.FolderRelockMinutes; } }
+    public int MaxAttempts { get { lock (_sync) return _config.Settings.MaxAttempts; } }
+
+    // Untouched parts of the current snapshot are private and immutable. Reuse them so
+    // a settings edit need not serialize and parse every directory ACL twice.
+    private AppConfig Next() => new()
+    {
+        Password = _config.Password, Recovery = _config.Recovery,
+        Folders = _config.Folders, Settings = _config.Settings,
+    };
 
     /// <summary>在锁内读写文件夹列表并落盘。回调返回 true 表示有修改需要保存。</summary>
     public T UpdateFolders<T>(Func<List<LockedFolder>, (bool Changed, T Result)> action)
     {
         lock (_sync)
         {
-            var next = ConfigStore.Clone(_config);
+            var next = Next();
+            next.Folders = GetFoldersSnapshot();
             var (changed, result) = action(next.Folders);
             if (changed)
             {
@@ -38,16 +51,17 @@ public sealed class ConfigManager
         }
     }
 
-    public List<LockedFolder> GetFoldersSnapshot()
+    public List<LockedFolder> GetFoldersSnapshot(bool includeAcl = true, string? path = null)
     {
         lock (_sync)
         {
-            return _config.Folders.Select(f => new LockedFolder
+            return _config.Folders.Where(f => path == null || string.Equals(path, f.Path, StringComparison.OrdinalIgnoreCase))
+                .Select(f => new LockedFolder
             {
                 Path = f.Path, DisplayName = f.DisplayName, OriginalSddl = f.OriginalSddl,
                 Locked = f.Locked, UnlockedAtUtc = f.UnlockedAtUtc,
-                LockPending = f.LockPending,
-                AclEntries = f.AclEntries.Select(entry => new FolderAclEntry
+                LockPending = f.LockPending, MacPermission = f.MacPermission,
+                AclEntries = !includeAcl ? [] : f.AclEntries.Select(entry => new FolderAclEntry
                 {
                     RelativePath = entry.RelativePath, Identity = entry.Identity, Sddl = entry.Sddl,
                 }).ToList(),
@@ -58,23 +72,27 @@ public sealed class ConfigManager
     /// <summary>返回当前设置的快照（副本），调用方可自由读取。</summary>
     public LockSettings GetSettings()
     {
+        lock (_sync) return _config.Settings.Copy();
+    }
+
+    // Process notifications are frequent. Preserve rule order while copying only
+    // the matched rule, never the complete list for an unrelated process.
+    public (LockedApp? App, int UnlockGraceSeconds, int MaxAttempts, bool NameMatched)
+        MatchApplication(string exeName, string? fullPath)
+    {
         lock (_sync)
         {
-            return new LockSettings
+            var rules = _config.Settings;
+            if (rules.Paused || !_config.HasPassword) return default;
+            bool nameMatched = false;
+            foreach (var app in rules.LockedApps)
             {
-                LockedApps = _config.Settings.LockedApps.Select(a => new LockedApp
-                {
-                    ExeName = a.ExeName,
-                    FullPath = a.FullPath,
-                    DisplayName = a.DisplayName,
-                    Enabled = a.Enabled,
-                    MatchMode = a.MatchMode,
-                }).ToList(),
-                UnlockGraceSeconds = _config.Settings.UnlockGraceSeconds,
-                MaxAttempts = _config.Settings.MaxAttempts,
-                Paused = _config.Settings.Paused,
-                FolderRelockMinutes = _config.Settings.FolderRelockMinutes,
-            };
+                if (app.Matches(exeName, fullPath))
+                    return (app.Copy(), rules.UnlockGraceSeconds, rules.MaxAttempts, true);
+                if (app.Enabled && string.Equals(app.ExeName, exeName, StringComparison.OrdinalIgnoreCase))
+                    nameMatched = true;
+            }
+            return (null, 0, 0, nameMatched);
         }
     }
 
@@ -95,12 +113,12 @@ public sealed class ConfigManager
                 app.ExeName = app.ExeName.ToLowerInvariant();
                 if (app.MatchMode == MatchMode.FullPath && string.IsNullOrWhiteSpace(app.FullPath))
                     throw new ArgumentException("完整路径匹配必须提供路径");
-                if (app.MatchMode == MatchMode.FullPath) app.FullPath = FolderLocker.Normalize(app.FullPath!);
+                if (app.MatchMode == MatchMode.FullPath) app.FullPath = ConfigStore.NormalizeApplicationPath(app.FullPath!);
             }
-            var next = ConfigStore.Clone(_config);
-            next.Settings = settings;
+            var next = Next();
+            next.Settings = settings.Copy();
             ConfigStore.Save(next);
-            _config = ConfigStore.Clone(next);
+            _config = next;
         }
     }
 
@@ -143,7 +161,7 @@ public sealed class ConfigManager
             {
                 var seconds = Math.Min(600, 10 * (1 << Math.Min(6, _failures - 6)));
                 _lockedUntil = DateTime.UtcNow.AddSeconds(seconds);
-                ServiceLog.Info($"密码连续错误 {_failures} 次，锁定 {seconds} 秒");
+                _diagnostic?.Invoke($"密码连续错误 {_failures} 次，锁定 {seconds} 秒");
             }
             return false;
         }
@@ -160,10 +178,12 @@ public sealed class ConfigManager
     }
 
     /// <summary>修改密码，返回新的恢复密钥。</summary>
-    public string ChangePassword(string newPassword)
+    public string? ChangePassword(string newPassword, string? token, int clientId)
     {
         lock (_sync)
         {
+            // Keep token validation and replacement atomic across concurrent sessions.
+            if (!ValidateToken(token, clientId)) return null;
             var key = SetPasswordCore(newPassword);
             _tokens.Clear();
             return key;
@@ -197,7 +217,7 @@ public sealed class ConfigManager
     {
         if (PasswordHasher.NewPasswordError(password) is { } error) throw new ArgumentException(error);
         var key = RecoveryKey.Generate();
-        var next = ConfigStore.Clone(_config);
+        var next = Next();
         next.Password = PasswordHasher.Create(password);
         next.Recovery = PasswordHasher.Create(RecoveryKey.Normalize(key));
         ConfigStore.Save(next);

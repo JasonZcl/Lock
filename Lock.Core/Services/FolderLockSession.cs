@@ -3,6 +3,7 @@ using Lock.Core.Native;
 
 namespace Lock.Core.Services;
 
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class FolderLockSession : IDisposable
 {
     private const string LockedSddl = "O:SYG:SYD:P(A;;FA;;;SY)";

@@ -44,6 +44,13 @@ public static class Protocol
     public const string EvUnlockRequest = "unlockRequest";
     public const string EvUnlockClosed = "unlockClosed";
     public const string EvSettingsChanged = "settingsChanged";
+    public const string EvCredentialsChanged = "credentialsChanged";
+}
+
+public sealed class HelloRequest
+{
+    // Explorer's short-lived client cannot receive application prompts.
+    public bool FolderCommand { get; set; }
 }
 
 public sealed class HelloData
@@ -144,6 +151,7 @@ public sealed class FolderInfo
     public string Path { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public bool Locked { get; set; }
+    public string? Problem { get; set; }
     /// <summary>已解锁时距自动重新锁定还有多少秒；不自动锁或已锁定为 null。</summary>
     public int? RelockInSeconds { get; set; }
 }

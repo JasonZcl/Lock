@@ -31,6 +31,7 @@ public static class LogEvents
     public const string GracePass = "宽限期放行";
     public const string ChildPass = "子进程放行";
     public const string SuspendFailed = "挂起失败";
+    public const string HideFailed = "无法隐藏应用窗口";
     public const string PasswordChanged = "密码已修改";
     public const string PasswordReset = "密码已通过恢复密钥重置";
     public const string SettingsChanged = "设置已修改";

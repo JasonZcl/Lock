@@ -5,6 +5,7 @@ using Lock.Core.Services;
 
 namespace Lock.Core.Ipc;
 
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public static class PipeTrust
 {
     public static bool IsTrustedServer(NamedPipeClientStream pipe, string expectedPath)

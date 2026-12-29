@@ -18,8 +18,8 @@ public static class LogStore
         {
             try
             {
-                Directory.CreateDirectory(ConfigStore.DataDirectory);
-                using var guard = PathGuard.Pin(ConfigStore.DataDirectory);
+                ConfigStore.EnsureDataDirectory();
+                using var guard = OperatingSystem.IsWindows() ? PathGuard.Pin(ConfigStore.DataDirectory) : null;
 
                 var fi = new FileInfo(ConfigStore.LogPath);
                 if (fi.Exists && fi.Length > MaxBytes)

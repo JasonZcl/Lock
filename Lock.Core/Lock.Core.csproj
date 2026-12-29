@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
         <RootNamespace>Lock.Core</RootNamespace>
         <AssemblyName>AppLock.Core</AssemblyName>
         <!-- LibraryImport 源生成器需要 -->

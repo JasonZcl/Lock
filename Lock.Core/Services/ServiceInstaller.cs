@@ -7,12 +7,13 @@ namespace Lock.Core.Services;
 /// <summary>
 /// 安装 / 卸载 Windows 服务与托盘程序的登录自启计划任务。全部操作需要管理员权限。
 /// </summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public static class ServiceInstaller
 {
     public const string ServiceName = "AppLockService";
-    // 显示名不叫“应用锁”，避免在 services.msc 里一眼被认出并停掉。想改成别的低调名字改这里即可。
-    public const string ServiceDisplayName = "系统防护服务";
-    public const string ServiceDescription = "协调本机安全策略与资源保护。若停止，部分保护功能将失效。";
+    private static bool Chinese => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
+    public static string ServiceDisplayName => Chinese ? "AppLock 应用锁服务" : "AppLock Service";
+    public static string ServiceDescription => Chinese ? "管理应用锁的应用和文件夹保护。" : "Manages application and folder protection for AppLock.";
     public const string TaskName = "AppLock Agent";
 
     // 加固后的服务权限（SDDL）：
@@ -188,7 +189,7 @@ public static class ServiceInstaller
     private static void InstallContextMenu(string agentPath)
     {
         using var key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(ContextMenuKey, writable: true);
-        key.SetValue("MUIVerb", "应用锁：锁定 / 解锁此文件夹");
+        key.SetValue("MUIVerb", Chinese ? "应用锁 · 锁定或解锁此文件夹" : "AppLock · Lock or unlock this folder");
         key.SetValue("Icon", $"\"{agentPath}\",0");
         using var cmd = key.CreateSubKey("command", writable: true);
         cmd.SetValue("", $"\"{agentPath}\" --folder \"%1\"");
@@ -229,7 +230,7 @@ public static class ServiceInstaller
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
               <RegistrationInfo>
-                <Description>登录时启动 AppLock 托盘程序</Description>
+                <Description>{(Chinese ? "登录时启动 AppLock 托盘程序" : "Start AppLock in the tray at sign-in")}</Description>
               </RegistrationInfo>
               <Triggers>
                 <LogonTrigger>
@@ -258,6 +259,7 @@ public static class ServiceInstaller
               <Actions Context="Author">
                 <Exec>
                   <Command>{System.Security.SecurityElement.Escape(agentPath)}</Command>
+                  <Arguments>--background</Arguments>
                   <WorkingDirectory>{System.Security.SecurityElement.Escape(Path.GetDirectoryName(agentPath) ?? "")}</WorkingDirectory>
                 </Exec>
               </Actions>
@@ -279,7 +281,7 @@ public static class ServiceInstaller
 
     private static (int Code, string Output) Run(string file, string args)
     {
-        var psi = new ProcessStartInfo(file, args)
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, file), args)
         {
             UseShellExecute = false,
             CreateNoWindow = true,

@@ -20,6 +20,7 @@ public sealed class ClientSession : IDisposable
     public long? ProcessCreatedAt { get; }
     public uint SessionId { get; }
     public string? UserName { get; }
+    public bool CanPrompt { get; internal set; } = true;
 
     private static int _nextId;
 

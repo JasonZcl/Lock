@@ -2,6 +2,7 @@ using Lock.Core.Native;
 
 namespace Lock.Core.Services;
 
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class PathGuard : IDisposable
 {
     private readonly List<FileSecurity> _handles = [];
