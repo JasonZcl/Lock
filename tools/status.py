@@ -1,13 +1,21 @@
-"""查询服务状态（不需要密码）。"""
-import json
-
-f = open(r"\\.\pipe\AppLock.v1", "r+b", buffering=0)
-
-
-def call(t, d=None):
-    f.write((json.dumps({"id": 1, "type": t, "data": d}) + "\n").encode())
-    return json.loads(f.readline())
+"""Report the installed Windows service state without connecting to the private app pipe."""
+import os
+from pathlib import Path
+import subprocess
 
 
-print("hello :", call("hello")["data"])
-print("status:", call("getStatus")["data"])
+def main():
+    if os.name != "nt":
+        raise SystemExit("AppLockService is available only on Windows.")
+    shell = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    query = """
+    $ErrorActionPreference = 'Stop'
+    $service = Get-CimInstance -ClassName Win32_Service -Filter "Name='AppLockService'"
+    if (!$service) { Write-Output 'AppLockService is not installed.'; exit 1 }
+    $service | Select-Object Name,State,StartMode,ProcessId | ConvertTo-Json -Compress
+    """
+    return subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", query]).returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

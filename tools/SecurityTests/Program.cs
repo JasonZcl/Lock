@@ -609,14 +609,38 @@ try
         skipped++;
         Console.WriteLine("SKIP SYSTEM-only full ACL lock/restore test (no elevation or installed service used)");
     }
-    Console.WriteLine($"RESULT {passed} passed; {skipped} skipped. Fixtures: {root}");
 }
 catch (Exception exception)
 {
     Console.Error.WriteLine(exception);
     Console.Error.WriteLine("Isolated fixtures preserved: " + root);
     Environment.ExitCode = 1;
+    return;
 }
+
+// Only clean up this run, after all test handles have closed. On unexpected
+// files, redirects or an active handle, leave the remaining data for inspection.
+try
+{
+    var fixture = new DirectoryInfo(root);
+    string[] subdirs = ["data", "target", Path.Combine("target", "child"), "acl-roundtrip"];
+    if (fixture.Parent?.FullName != Path.TrimEndingDirectorySeparator(fixtureBase) || fixture.LinkTarget != null
+        || subdirs.Any(path => new DirectoryInfo(Path.Combine(root, path)).LinkTarget != null))
+        throw new IOException("Unexpected fixture directory");
+    foreach (var entry in new[] { "config.json", "config.json.bak", "config.json.corrupt.bak", "initialized",
+                                  "append-test.log", "service.log", "unlock.log" })
+        File.Delete(Path.Combine(root, "data", entry));
+    if (runningIdentity.IsSystem) File.Delete(Path.Combine(root, "target", "secret.txt"));
+    foreach (var path in subdirs.Reverse()) Directory.Delete(Path.Combine(root, path));
+    fixture.Delete();
+}
+catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+{
+    Console.Error.WriteLine($"Could not finish cleanup of {root}: {error.Message}");
+    Environment.ExitCode = 1;
+    return;
+}
+Console.WriteLine($"RESULT {passed} passed; {skipped} skipped. Temporary data removed.");
 
 sealed class AgentHubFixture : IDisposable
 {
