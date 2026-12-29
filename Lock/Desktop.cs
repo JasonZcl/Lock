@@ -96,7 +96,8 @@ public sealed partial class App
         if (OperatingSystem.IsWindows())
         {
             name = @"Local\" + name;
-            if (Protocol.PipeName != "AppLock.v1") name += "." + Protocol.PipeName.Replace('\\', '_');
+            if (!Protocol.PipeName.Equals(Protocol.DefaultPipe, StringComparison.OrdinalIgnoreCase))
+                name += "." + Protocol.PipeName.Replace('\\', '_');
             _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".Open");
         }
         else name += "." + Environment.UserName;

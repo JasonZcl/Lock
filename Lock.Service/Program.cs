@@ -25,6 +25,11 @@ if (args.Length > 0)
                 Console.WriteLine("服务已卸载。");
                 return 0;
             case "run":
+                if (Environment.GetEnvironmentVariable("APPLOCK_ALLOW_DEBUG_CLIENTS") == "1" && !Lock.Core.Ipc.Protocol.AllowDebugClients)
+                {
+                    Console.Error.WriteLine("Debug clients require an interactive session, a separate APPLOCK_PIPE and isolated APPLOCK_DATA.");
+                    return 1;
+                }
                 break; // 前台运行，方便调试
             default:
                 Console.WriteLine("用法：SysGuardSvc.exe [install [托盘程序路径] | uninstall [--purge] | run]");

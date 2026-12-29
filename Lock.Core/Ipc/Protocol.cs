@@ -11,11 +11,20 @@ namespace Lock.Core.Ipc;
 public static class Protocol
 {
     /// <summary>管道名。开发调试时可用环境变量 APPLOCK_PIPE 覆盖，以便与已安装的服务并存。</summary>
-    public static readonly string PipeName = Environment.GetEnvironmentVariable("APPLOCK_PIPE") is { Length: > 0 } p ? p : "AppLock.v1";
+    public const string DefaultPipe = "AppLock.v1";
+    public static readonly string PipeName = Environment.GetEnvironmentVariable("APPLOCK_PIPE") is { Length: > 0 } p ? p : DefaultPipe;
     public const int Version = 1;
+    internal static bool IsolatedPipe(string name) => !string.IsNullOrWhiteSpace(name)
+        && !name.Equals(DefaultPipe, StringComparison.OrdinalIgnoreCase)
+        && name == name.Trim() && name.IndexOfAny(['/', '\\', ':']) < 0;
+
     public static bool AllowDebugClients => Environment.UserInteractive
-        && PipeName != "AppLock.v1"
-        && Environment.GetEnvironmentVariable("APPLOCK_ALLOW_DEBUG_CLIENTS") == "1";
+        && Environment.GetEnvironmentVariable("APPLOCK_ALLOW_DEBUG_CLIENTS") == "1"
+        && IsolatedPipe(PipeName)
+        && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APPLOCK_DATA"))
+        && !Path.TrimEndingDirectorySeparator(Services.ConfigStore.DataDirectory).Equals(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AppLock"),
+            StringComparison.OrdinalIgnoreCase);
 
     // ---- 请求类型 ----
     public const string Hello = "hello";

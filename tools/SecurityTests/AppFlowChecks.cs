@@ -48,7 +48,7 @@ internal static class AppFlowChecks
             check((await client.SetSettingsAsync(new LockSettings())).Ok, "monitor starts idle with no active rules");
             engine.Start();
 
-            foreach (var action in new[] { "wrong-path", "password", "pause", "disable", "remove", "cancel" })
+            foreach (var action in new[] { "wrong-path", "password", "pause", "disable", "remove", "cancel", "limit" })
             {
                 var other = settings.Copy();
                 if (action == "wrong-path") other.LockedApps[0].FullPath = Path.Combine(AppContext.BaseDirectory, "other", file);
@@ -91,6 +91,17 @@ internal static class AppFlowChecks
                     {
                         await client.UnlockCancelAsync(request.RequestId);
                     }
+                    else if (action == "limit")
+                    {
+                        for (var remaining = settings.MaxAttempts - 1; remaining >= 0; remaining--)
+                        {
+                            var reply = await client.UnlockAttemptAsync(request.RequestId, "invalid");
+                            check(reply.Data is { Success: false } && reply.Data.Remaining == remaining, "remaining attempts decrease once per reply");
+                        }
+                        var end = await closed.Reader.ReadAsync().AsTask().WaitAsync(timeout);
+                        check(end.RequestId == request.RequestId && end.Reason == LogEvents.AttemptsExceeded,
+                            "attempt limit closes the correct prompt");
+                    }
                     else
                     {
                         if (action == "pause") other.Paused = true;
@@ -102,7 +113,7 @@ internal static class AppFlowChecks
                         await client.UnlockCancelAsync(request.RequestId);
                     }
                     await process.WaitForExitAsync().WaitAsync(timeout);
-                    check(engine.PendingCount == 0 && (action == "cancel" ? process.ExitCode != 0 : process.ExitCode == 0),
+                    check(engine.PendingCount == 0 && (action is "cancel" or "limit" ? process.ExitCode != 0 : process.ExitCode == 0),
                         $"requested process reaches the expected exit state ({action})");
                 }
                 finally
@@ -117,7 +128,17 @@ internal static class AppFlowChecks
             client.UnlockRequested -= OnRequest;
             client.UnlockClosed -= OnClose;
             await client.SetSettingsAsync(new LockSettings());
-            File.Delete(path);
+            // A terminated process can signal exit just before Windows releases
+            // its executable image. Only retry a transient lock on our copy.
+            for (var attempt = 0; ; attempt++)
+            {
+                try { File.Delete(path); break; }
+                catch (Exception e) when (attempt < 20 && (e is UnauthorizedAccessException
+                    || e is IOException && (e.HResult & 0xffff) is 32 or 33))
+                {
+                    await Task.Delay(100);
+                }
+            }
         }
     }
 }

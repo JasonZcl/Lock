@@ -108,10 +108,18 @@ async Task RejectAsync<TException>(Func<Task> action, string description) where 
 try
 {
     MaintenanceChecks.Run(Check);
+    Check(!Protocol.IsolatedPipe("appLOCK.V1") && !Protocol.IsolatedPipe("AppLock.v1 ") &&
+        !Protocol.IsolatedPipe(@"nested\pipe") && Protocol.IsolatedPipe(Protocol.PipeName),
+        "debug pipe names must be separate from the case-insensitive production pipe");
     Check(!ConfigStore.Load().HasPassword, "fresh isolated data is uninitialized");
     var manager = new ConfigManager();
     Reject<ArgumentException>(() => manager.Setup("1234"), "new short passwords rejected");
     Check(manager.Setup("test1234") != null, "initial password saved");
+    var throttle = new ConfigManager();
+    for (int attempt = 0; attempt < 6; attempt++)
+        if (throttle.VerifyPassword("invalid")) throw new InvalidOperationException("Wrong password accepted");
+    Check(throttle.LockoutRemainingSeconds > 0 && !throttle.VerifyPassword("test1234"),
+        "temporary lockout also blocks the correct password until the wait expires");
     Check(PasswordHasher.NewPasswordError(new string('a', 257)) != null, "oversized passwords rejected");
     var appendPath = Path.Combine(ConfigStore.DataDirectory, "append-test.log");
     ConfigStore.AppendLog(appendPath, "first\n");
