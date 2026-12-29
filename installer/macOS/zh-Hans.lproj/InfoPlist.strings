@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "应用锁";
+"NSDesktopFolderUsageDescription" = "应用锁需要访问你选择的桌面子文件夹，才能锁定并恢复原有权限。";
+"NSDocumentsFolderUsageDescription" = "应用锁需要访问你选择的文稿子文件夹，才能锁定并恢复原有权限。";
+"NSDownloadsFolderUsageDescription" = "应用锁需要访问你选择的下载子文件夹，才能锁定并恢复原有权限。";

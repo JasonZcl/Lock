@@ -3,8 +3,8 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-// 与 Themes/Theme.xaml 里的 AppIconImage 保持一致：圆角蓝底 + 白色描边锁
-var output = args.Length > 0 ? args[0] : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Lock", "Assets", "applock.ico"));
+// The Windows installer uses the ICO, the desktop app uses its largest PNG frame.
+var output = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Lock", "Assets", "applock.ico"));
 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 
 int[] sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
@@ -53,5 +53,6 @@ for (var i = 0; i < sizes.Length; i++)
     offset += frames[i].Length;
 }
 foreach (var f in frames) w.Write(f);
+File.WriteAllBytes(Path.ChangeExtension(output, ".png"), frames[^1]);
 
 Console.WriteLine($"written {output} ({fs.Length} bytes, {sizes.Length} sizes)");

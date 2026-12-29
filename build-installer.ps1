@@ -1,11 +1,12 @@
 ﻿# 一键生成安装包：dotnet publish → Inno Setup 编译 → dist\AppLock-Setup-<版本>.exe
 # 用法：
-#   .\build-installer.ps1                       # 版本号取自 Directory.Build.props 的 <Version>，默认 1.0.0
-#   .\build-installer.ps1 -Version 1.2.0
-#   .\build-installer.ps1 -SelfContained        # 自带 .NET 运行时（约 150 MB），目标机器无需装 .NET
+#   .\build-installer.ps1                       # 版本号取自 Directory.Build.props 的 <Version>
+#   .\build-installer.ps1 -Version 2.0.1
+#   .\build-installer.ps1 -SelfContained        # 自带 .NET 运行时
 param(
     [string]$Version,
-    [switch]$SelfContained
+    [switch]$SelfContained,
+    [string]$OutputDirectory = "$PSScriptRoot\dist"
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,8 +15,8 @@ $root = $PSScriptRoot
 if (-not $Version) {
     $props = [xml](Get-Content "$root\Directory.Build.props" -Raw -Encoding UTF8)
     $Version = $props.Project.PropertyGroup.Version
-    if (-not $Version) { $Version = "1.0.0" }
 }
+if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw "无效版本号" }
 
 # 找 ISCC.exe（winget 用户级安装 / 系统级安装 / PATH）
 $iscc = @(
@@ -29,16 +30,27 @@ if (-not $iscc) {
 }
 
 Write-Host "==> 发布程序（版本 $Version）" -ForegroundColor Cyan
-$publishArgs = @()
-if ($SelfContained) { $publishArgs += "-SelfContained" }
-& "$root\publish.ps1" @publishArgs
-if ($LASTEXITCODE -ne 0) { throw "发布失败" }
+$staging = [IO.Path]::GetFullPath((Join-Path $root "build\installer"))
+$source = Join-Path $staging ([Guid]::NewGuid().ToString("N"))
+$dist = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+New-Item -ItemType Directory -Path $source | Out-Null
+try {
+    & "$root\publish.ps1" -SelfContained:$SelfContained -OutDir $source -Version $Version
+    if ($LASTEXITCODE -ne 0) { throw "发布失败" }
 
-Write-Host "==> 编译安装包" -ForegroundColor Cyan
-$dist = "$root\dist"
-New-Item -ItemType Directory -Force -Path $dist | Out-Null
-& $iscc "/DAppVersion=$Version" "/DSourceDir=$root\publish" "/DOutputDir=$dist" "/Qp" "$root\installer\AppLock.iss"
-if ($LASTEXITCODE -ne 0) { throw "Inno Setup 编译失败" }
+    Write-Host "==> 编译安装包" -ForegroundColor Cyan
+    New-Item -ItemType Directory -Force -Path $dist | Out-Null
+    $defines = @("/DAppVersion=$Version", "/DSourceDir=$source", "/DOutputDir=$dist")
+    if ($SelfContained) { $defines += "/DSelfContained" }
+    & $iscc @defines "/Q" "$root\installer\AppLock.iss"
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup 编译失败" }
+}
+finally {
+    $temp = Get-Item -LiteralPath $source -ErrorAction SilentlyContinue
+    if ($temp -and $temp.Parent.FullName -eq $staging -and $temp.Name -match '^[0-9a-f]{32}$' -and !$temp.LinkType) {
+        Remove-Item -LiteralPath $temp.FullName -Recurse -Force
+    }
+}
 
 $setup = Get-Item "$dist\AppLock-Setup-$Version.exe"
 Write-Host ""

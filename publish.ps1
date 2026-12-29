@@ -1,27 +1,29 @@
-﻿# 一键打包：把服务和托盘程序发布到 publish\ 目录
-# 用法：
-#   .\publish.ps1                 # 框架依赖版（目标机器需已安装 .NET 10 桌面运行时，体积小）
-#   .\publish.ps1 -SelfContained  # 自包含版（目标机器不需要装 .NET，体积约 150 MB）
+﻿# Windows 便携目录。生成安装包请使用 build-installer.ps1。
 param(
     [switch]$SelfContained,
+    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')]
+    [string]$Version,
     [string]$OutDir = "$PSScriptRoot\publish"
 )
 
 $ErrorActionPreference = "Stop"
-$sc = if ($SelfContained) { "--self-contained true" } else { "--no-self-contained" }
-
-if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
-
-foreach ($proj in "Lock.Service\Lock.Service.csproj", "Lock\Lock.csproj") {
-    Write-Host "==> 发布 $proj" -ForegroundColor Cyan
-    Invoke-Expression "dotnet publish `"$PSScriptRoot\$proj`" -c Release -r win-x64 $sc -o `"$OutDir`" -p:PublishSingleFile=false"
-    if ($LASTEXITCODE -ne 0) { throw "发布失败：$proj" }
+# PowerShell 的当前位置可与进程工作目录不同，尤其是切换目录后。
+$target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
+$contained = if ($SelfContained) { 'true' } else { 'false' }
+$versionOptions = @()
+if ($Version) { $versionOptions += "-p:Version=$Version" }
+if (!(Test-Path -LiteralPath $target)) { New-Item -ItemType Directory -Path $target | Out-Null }
+if (!$SelfContained -and (Test-Path -LiteralPath (Join-Path $target 'coreclr.dll'))) {
+    throw "请选择一个不含自带运行时的输出目录 (-OutDir)。"
 }
 
-# 发布输出不需要的调试符号
-Remove-Item "$OutDir\*.pdb" -ErrorAction SilentlyContinue
-
-Write-Host ""
-Write-Host "打包完成：$OutDir" -ForegroundColor Green
-Write-Host "  AppLock.exe          托盘程序（右键 -> 以管理员身份运行，首次运行在“服务”页安装服务）"
-Write-Host "  SysGuardSvc.exe      服务程序（也可命令行：SysGuardSvc.exe install / uninstall）"
+foreach ($project in @("Lock.Service\Lock.Service.csproj", "Lock\Lock.csproj")) {
+    Write-Host "==> $project (win-x64)" -ForegroundColor Cyan
+    & dotnet publish (Join-Path $PSScriptRoot $project) -c Release -r win-x64 --self-contained $contained `
+        -o $target -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false @versionOptions
+    if ($LASTEXITCODE -ne 0) { throw "发布失败：$project" }
+}
+foreach ($name in @("AppLock.exe", "SysGuardSvc.exe", "AppLock.Core.dll", "libSkiaSharp.dll", "Avalonia.Controls.dll")) {
+    if (!(Test-Path -LiteralPath (Join-Path $target $name) -PathType Leaf)) { throw "缺少发布文件：$name" }
+}
+Write-Host "发布完成：$target" -ForegroundColor Green

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>AppLock</string>
+    <key>CFBundleDisplayName</key><string>AppLock</string>
+    <key>CFBundleIdentifier</key><string>com.zhaoconglin.applock</string>
+    <key>CFBundleExecutable</key><string>AppLock</string>
+    <key>CFBundleIconFile</key><string>AppLock.icns</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSMultipleInstancesProhibited</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>AppLock needs access to lock and restore the Desktop subfolders you choose.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>AppLock needs access to lock and restore the Documents subfolders you choose.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>AppLock needs access to lock and restore the Downloads subfolders you choose.</string>
+</dict>
+</plist>
