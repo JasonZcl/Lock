@@ -2,25 +2,32 @@
 
 [简体中文](README.md) · [Light theme preview](docs/images/apps-zh.png)
 
-AppLock manages application rules, access to selected folders and local activity history on Windows and macOS. The 2.0 desktop app uses C#, .NET 10 and Avalonia. Choose light, dark or system appearance, and Simplified Chinese, English or the system language. Both controls are available before sign-in.
+AppLock manages application rules, access to selected folders and local activity history on Windows and macOS. The 2.0.1 desktop app uses C#, .NET 10 and Avalonia. Choose light, dark or system appearance, and Simplified Chinese, English or the system language. Both controls are available before sign-in.
 
 ![AppLock in dark mode with sample app rules](docs/images/apps-en-dark.png)
 
-## Get AppLock 2.0.0
+## Changes in 2.0.1
+
+- Windows detects new launches more quickly and stops scanning processes when paused or when no rules are enabled. Each signed-in user can run the tray app in their own session.
+- The Windows installer waits for the old service process to exit. Uninstall checks file and folder permissions after restoring them. If recovery fails, it keeps the records and tries to restart a previously running service.
+- On Mac, AppLock can recover folder permissions after a restart. Switching rule types keeps an existing prompt open if the window still needs approval.
+- On both platforms, pausing protection or removing the last matching rule releases an app waiting for a password. Unlock managed folders separately.
+
+## Get AppLock 2.0.1
 
 | Computer | Package | Installation |
 |---|---|---|
-| Windows x64 | [Windows installer](dist/AppLock-Setup-2.0.0.exe) | Run the installer as an administrator. The .NET runtime is included. |
-| Mac with Apple silicon | [macOS arm64](dist/AppLock-2.0.0-osx-arm64.zip) | Unzip on the Mac and move AppLock.app to Applications. |
-| Mac with an Intel processor | [macOS x64](dist/AppLock-2.0.0-osx-x64.zip) | Follow the same steps as for Apple silicon. |
+| Windows x64 | [Windows installer](dist/AppLock-Setup-2.0.1.exe) | Run the installer as an administrator. The .NET runtime is included. |
+| Mac with Apple silicon | [macOS arm64](dist/AppLock-2.0.1-osx-arm64.zip) | Unzip on the Mac and move AppLock.app to Applications. |
+| Mac with an Intel processor | [macOS x64](dist/AppLock-2.0.1-osx-x64.zip) | Follow the same steps as for Apple silicon. |
 
-[SHA-256 checksums](dist/AppLock-2.0.0-SHA256SUMS.txt). The installer specifies Windows 10 version 1809 or later. The Mac bundles specify macOS 14 or later. Check the chip or processor in About This Mac to choose the right download.
+[SHA-256 checksums](dist/AppLock-2.0.1-SHA256SUMS.txt). The installer specifies Windows 10 version 1809 or later. The Mac bundles specify macOS 14 or later. Check the chip or processor in About This Mac to choose the right download.
 
-The [2.0.0 source archive](dist/AppLock-2.0.0-source.zip) can be extracted and built on another computer. The Windows installer has no publisher signature. Verify its origin and checksum before running it.
+The [2.0.1 source archive](dist/AppLock-2.0.1-source.zip) can be extracted and built on another computer. The Windows installer has no publisher signature. Verify its origin and checksum before running it.
 
-**The Mac packages are test builds.** They were cross-built on Windows and signed ad hoc. They have no Apple Developer ID signature or notarization, so macOS may block them. You can build locally on a Mac using the instructions below. For public releases follow [Apple’s notarization process](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). Architecture, bundle structure, signature page hashes and Unix executable permissions were checked. Native behavior has yet to be tested on a Mac.
+**Both Mac packages are signed ad hoc.** They were cross-built on Windows and have no Developer ID signature or Apple notarization. macOS may block them. You can also build the app from source on a Mac.
 
-**Upgrading from Windows 1.x**. Save your work, make sure you have the latest recovery key and back up important files. Quit the old tray app, then install over the existing version in the same location. AppLock keeps the service identity, data location and password format. Leave the configuration and recovery records in place. If prompted about an older folder rule, unlock it and lock it again.
+**Upgrading from Windows 1.x or 2.0.0** Save your work, make sure you have the latest recovery key and back up important files. Quit the old tray app, then install over the existing version in the same location. AppLock keeps the service identity, data location and password format. Leave the configuration and recovery records in place. If prompted about an older folder rule, unlock it and lock it again.
 
 ## First steps
 
@@ -56,7 +63,7 @@ A grace period of 0 disables temporary approval for a new launch. Setting folder
 
 - Select **Forgot password?** and use your most recent key to reset a forgotten password. Older short passwords remain valid for sign-in.
 - If AppLock reports a folder problem, return the original directory to its recorded path and check drive availability and permissions. Retry unlock or removal. Preserve the configuration and backup. Avoid resetting permissions recursively. Check `service.log` on Windows or **Get Info → Sharing & Permissions** in Finder.
-- On Windows, quit the tray app and uninstall from Installed apps. The uninstaller attempts to restore folder permissions and stops if recovery fails. Keeping data retains credentials, rules and logs. To stop protecting one item, just remove its rule.
+- On Windows, quit the tray app and uninstall from Installed apps. If recovery fails, keep the installation and configuration intact, reconnect any missing drives or restore the original path, check the service status and retry. Keeping data retains credentials, rules and logs. To stop protecting one item, just remove its rule.
 - On Mac, **remove all managed folders in AppLock first**. Verify their permissions, then quit, remove the login item and move AppLock.app to the Trash. Quitting or deleting the app alone does not restore folder permissions.
 
 ## Storage and architecture
@@ -78,7 +85,11 @@ dotnet build Lock.sln -c Release -warnaserror
 .\build-installer.ps1 -SelfContained
 ```
 
-Install Inno Setup 6 to package the app. Omit `-SelfContained` to require a separately installed .NET 10 x64 runtime. Set `-OutputDirectory` to keep builds separate. For development binaries alone, run `.\publish.ps1 -SelfContained -OutDir .\build\local-win`.
+Use a version of Inno Setup 6 that supports `ExecAndCaptureOutput`. Omit `-SelfContained` to require a separately installed .NET 10 x64 runtime. Set `-OutputDirectory` to keep builds separate. For development binaries alone, run `.\publish.ps1 -SelfContained -OutDir .\build\local-win`.
+
+To upgrade from the packaged build in the repository, run `.\tools\update.ps1 -WhatIf` to verify the installer checksum and preview its path. Omit `-WhatIf` to open the installer. If using the source archive, download the installer and the checksum list separately and point `-PackageDirectory` to their folder.
+
+For publisher signing, install [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) from the Windows SDK and an appropriate code signing certificate in the current user’s certificate store. Add `-SigningThumbprint $thumbprint -TimestampUrl $timestampUrl` to the installer command with the certificate thumbprint and an HTTPS timestamp server. The script signs the application files, installer and uninstaller. Keep private keys out of the repository.
 
 ### macOS
 
@@ -90,7 +101,7 @@ python3 tools/package-macos.py --rid osx-arm64
 python3 tools/package-macos.py --verify-only --rid osx-arm64
 ```
 
-Use `osx-x64` for Intel. Omit `--rid` to build both architectures. By default the script signs ad hoc. On macOS it verifies the extracted app with `codesign --verify --strict --deep`. To sign a distribution build, supply `--identity "Developer ID Application: …"` on a Mac, then notarize separately. For cross-builds on Windows, use `python tools/package-macos.py --rcodesign <path-to-rcodesign.exe>` with [rcodesign](https://github.com/indygreg/apple-platform-rs/releases). These builds used 0.29.0.
+Use `osx-x64` for Intel. Omit `--rid` to build both architectures. By default the script signs ad hoc. On macOS it verifies the extracted app with `codesign --verify --strict --deep`. For distribution, add `--identity "Developer ID Application: …" --notary-profile "existing-keychain-profile"` on a Mac. The script submits the signed archive for [Apple notarization](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow), staples an accepted ticket and checks the extracted app. Verify an existing ticket with `--verify-only --require-notarization`. For cross-builds on Windows, use `python tools/package-macos.py --rcodesign <path-to-rcodesign.exe>` with [rcodesign](https://github.com/indygreg/apple-platform-rs/releases). These builds used 0.29.0.
 
 ## Verification
 
@@ -98,7 +109,7 @@ Use `osx-x64` for Intel. Omit `--rid` to build both architectures. By default th
 dotnet run --project tools/DesktopTests -c Release -- build/screens
 ```
 
-The desktop harness uses temporary data to check themes, translations, sign-in, search, selection, settings, permission recovery and log pagination. It renders screenshots to `build/screens`. Window behavior uses test doubles. On macOS the harness also enumerates applications through AppKit and exercises native permissions on a new disposable empty directory under the home folder. It never hides real app windows.
+The desktop harness uses temporary data to check themes, translations, sign-in, search, selection, settings, permission recovery and log pagination. It renders screenshots to `build/screens`. On macOS it also enumerates applications through AppKit and checks permissions and file contents in a disposable folder under the home directory. With Xcode Command Line Tools installed, run `dotnet run --project tools/DesktopTests -c Release -- --native-window` to test hiding, unlocking and pausing with a dedicated test window.
 
 ```powershell
 dotnet run --project tools/SecurityTests -c Release
@@ -107,3 +118,7 @@ dotnet run --project tools/SecurityTests -c Release
 ```
 
 The Windows tests use an isolated pipe and temporary data. An ordinary account skips the full SYSTEM-only ACL round trip. The startup check runs the published pair without installing or replacing a Windows service. For manual testing, use matching, unique `APPLOCK_PIPE` and `APPLOCK_DATA` values and `APPLOCK_ALLOW_DEBUG_CLIENTS=1` for both `SysGuardSvc.exe run` and `AppLock.exe` in separate shells. Keep these variables local to your test processes.
+
+`tools/status.py` only reads Windows service status. Both `tools/pipe_test.py` and `tools/folder_test.py` run the isolated Windows suite above. Successful checks remove their temporary data. Failed runs leave their own fixtures for diagnosis.
+
+Maintainers can start the [cross-platform checks](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml) manually. A clean Windows runner installs 2.0.0, upgrades it, simulates an unavailable folder and retries uninstall. Apple silicon and Intel Macs check permissions, window handling and startup. If packages for the current version are in `dist/`, the jobs verify their checksums before testing those files.

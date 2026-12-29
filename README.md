@@ -2,25 +2,32 @@
 
 [English guide](README.en.md) · [深色界面预览](docs/images/apps-en-dark.png)
 
-在 Windows 和 macOS 上管理受保护的应用、文件夹和访问日志。2.0 使用 C#、.NET 10 和 Avalonia，支持浅色、深色、跟随系统，以及简体中文、英文、跟随系统语言。登录前也能切换。
+在 Windows 和 macOS 上管理受保护的应用、文件夹和访问日志。2.0.1 使用 C#、.NET 10 和 Avalonia，支持浅色、深色、跟随系统，以及简体中文、英文、跟随系统语言。登录前也能切换。
 
 ![应用锁浅色中文界面，使用演示规则](docs/images/apps-zh.png)
 
+## 2.0.1 更新
+
+- Windows 在没有启用规则或暂停保护时停止扫描进程，启用后更快响应新启动的应用。登录不同账户时，各会话可独立启动托盘。
+- Windows 覆盖安装会等待旧服务进程退出。卸载会核对文件和子目录的权限，恢复失败时保留恢复记录，并尝试重启原本运行的服务。
+- Mac 修复了已锁定目录在重新启动后无法打开以恢复权限的问题。调整匹配方式时，仍需解锁的窗口保留原密码提示。
+- 两端在暂停保护或移除最后一条匹配规则时，会释放仍在等待密码的应用。文件夹锁需要单独解锁。
+
 ## 下载安装
 
-| 电脑 | 2.0.0 文件 | 安装方法 |
+| 电脑 | 2.0.1 文件 | 安装方法 |
 |---|---|---|
-| Windows x64 | [Windows 安装包](dist/AppLock-Setup-2.0.0.exe) | 以管理员权限运行安装向导。此包已包含 .NET 运行时。 |
-| Mac，Apple 芯片 | [macOS arm64](dist/AppLock-2.0.0-osx-arm64.zip) | 在 Mac 上解压，将 AppLock.app 放入“应用程序”。 |
-| Mac，Intel 处理器 | [macOS x64](dist/AppLock-2.0.0-osx-x64.zip) | 安装方式同上。 |
+| Windows x64 | [Windows 安装包](dist/AppLock-Setup-2.0.1.exe) | 以管理员权限运行安装向导。此包已包含 .NET 运行时。 |
+| Mac，Apple 芯片 | [macOS arm64](dist/AppLock-2.0.1-osx-arm64.zip) | 在 Mac 上解压，将 AppLock.app 放入“应用程序”。 |
+| Mac，Intel 处理器 | [macOS x64](dist/AppLock-2.0.1-osx-x64.zip) | 安装方式同上。 |
 
-[核对 SHA-256](dist/AppLock-2.0.0-SHA256SUMS.txt)。Windows 安装包的最低系统版本设为 Windows 10 1809，Mac 包设为 macOS 14。在“关于本机”里查看芯片或处理器一栏即可选择 Mac 版本。
+[核对 SHA-256](dist/AppLock-2.0.1-SHA256SUMS.txt)。Windows 安装包的最低系统版本设为 Windows 10 1809，Mac 包设为 macOS 14。在“关于本机”里查看芯片或处理器一栏即可选择 Mac 版本。
 
-另提供 [2.0.0 源码包](dist/AppLock-2.0.0-source.zip)，可复制到另一台电脑后解压构建。下载的 Windows 安装包尚未做发行商签名，运行前请核对来源和校验值。
+另提供 [2.0.1 源码包](dist/AppLock-2.0.1-source.zip)，可复制到另一台电脑后解压构建。下载的 Windows 安装包尚未做发行商签名，运行前请核对来源和校验值。
 
-**Mac 版目前供本地测试。** 这两个压缩包从 Windows 交叉构建，使用临时签名，尚未使用 Developer ID 签名或经过 Apple 公证。系统可能阻止打开。可在 Mac 上按下方步骤从源码构建。正式分发请参阅 [Apple 公证流程](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)。本次已校验包结构、架构、签名页哈希和可执行权限，尚未在真实 Mac 上运行。
+**Mac 下载包使用临时签名。** 两个版本都从 Windows 交叉构建，没有 Developer ID 签名和 Apple 公证。macOS 可能会阻止打开。可在 Mac 上按下方步骤从源码构建。
 
-**从 Windows 1.x 升级**。先保存工作，确认已保管恢复密钥，并备份重要文件。退出旧托盘程序，运行新版安装包，沿用原安装目录。新版沿用原服务标识、配置目录和密码格式，无需先卸载。遇到旧版文件夹规则提示时，请先解锁一次，再重新锁定。升级前后不要手动删除配置或恢复记录。
+**从 Windows 1.x 或 2.0.0 升级**  先保存工作，确认已保管恢复密钥，并备份重要文件。退出旧托盘程序，运行新版安装包，沿用原安装目录。新版沿用原服务标识、配置目录和密码格式，无需先卸载。遇到旧版文件夹规则提示时，请先解锁一次，再重新锁定。升级前后不要手动删除配置或恢复记录。
 
 ## 第一次使用
 
@@ -56,7 +63,7 @@
 
 - **忘记密码**时，从登录或解锁窗口选择“忘记密码”，使用最新一次保存的恢复密钥重置。旧版已有的短密码仍可登录。
 - **文件夹提示异常**时，先将原目录移回原路径并核对磁盘和权限，再从列表解锁或移除。保留配置和备份，避免对整棵目录递归重置权限。Windows 可检查 `service.log`。Mac 可在访达的“显示简介 → 共享与权限”中核对目录所有者。
-- **Windows** 先退出托盘，在“已安装的应用”里卸载。卸载程序会尝试恢复文件夹权限，失败时停止并保留记录。选择保留数据会保留登录信息、规则和日志。若只想取消一个保护项，在对应列表移除即可。
+- **Windows** 先退出托盘，在“已安装的应用”里卸载。如果卸载提示权限恢复失败，请保留安装目录与配置，接回离线磁盘或还原原路径，确认服务状态后重试。选择保留数据会保留登录信息、规则和日志。若只想取消一个保护项，在对应列表移除即可。
 - **Mac** 在 AppLock 里逐个或批量移除受保护文件夹，确认原权限已恢复。再退出 AppLock，移除登录项并删除 AppLock.app。只退出或把应用拖进废纸篓不会恢复目录权限。
 
 ## 数据和架构
@@ -78,7 +85,11 @@ dotnet build Lock.sln -c Release -warnaserror
 .\build-installer.ps1 -SelfContained
 ```
 
-安装包编译需要 Inno Setup 6。省略 `-SelfContained` 会生成依赖 .NET 10 x64 运行时的版本。使用 `-OutputDirectory` 可以指定不同的输出目录。只需要调试发布目录时，运行 `.\publish.ps1 -SelfContained -OutDir .\build\local-win`。
+安装包编译需要支持 `ExecAndCaptureOutput` 的 Inno Setup 6。省略 `-SelfContained` 会生成依赖 .NET 10 x64 运行时的版本。使用 `-OutputDirectory` 可以指定不同的输出目录。只需要调试发布目录时，运行 `.\publish.ps1 -SelfContained -OutDir .\build\local-win`。
+
+使用仓库中的成品更新时，先运行 `.\tools\update.ps1 -WhatIf`，检查安装包与校验清单是否匹配并预览路径。去掉 `-WhatIf` 会打开安装向导。使用源码压缩包时，另行下载安装包和校验清单，并用 `-PackageDirectory` 指定两者所在的目录。
+
+正式签名时，在本机安装 Windows SDK 的 [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)，并在当前用户证书库准备代码签名证书。为打包命令增加 `-SigningThumbprint $thumbprint -TimestampUrl $timestampUrl`，分别指定证书指纹和 HTTPS 时间戳服务。脚本会签署程序、安装包与卸载器。无需将私钥放入仓库。
 
 ### macOS
 
@@ -90,7 +101,7 @@ python3 tools/package-macos.py --rid osx-arm64
 python3 tools/package-macos.py --verify-only --rid osx-arm64
 ```
 
-Intel Mac 将 `osx-arm64` 换成 `osx-x64`。省略 `--rid` 会生成两份包。脚本默认使用临时签名，在 Mac 上会对解压后的应用再次运行 `codesign --verify --strict --deep`。正式签名可用 `--identity "Developer ID Application: …"`，随后还需单独完成公证。在 Windows 交叉构建时，用 `python tools/package-macos.py --rcodesign <rcodesign.exe路径>` 指定 [rcodesign](https://github.com/indygreg/apple-platform-rs/releases)，本次使用 0.29.0。
+Intel Mac 将 `osx-arm64` 换成 `osx-x64`。省略 `--rid` 会生成两份包。脚本默认使用临时签名，在 Mac 上会对解压后的应用再次运行 `codesign --verify --strict --deep`。正式分发可在 Mac 上加 `--identity "Developer ID Application: …" --notary-profile "已有的钥匙串配置名"`，启用 [Apple 公证](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)。脚本会把签名后的包提交给 Apple，接受后附加公证票据并检查解压结果。已有包可加 `--verify-only --require-notarization` 检查。在 Windows 交叉构建时，用 `python tools/package-macos.py --rcodesign <rcodesign.exe路径>` 指定 [rcodesign](https://github.com/indygreg/apple-platform-rs/releases)，本次使用 0.29.0。
 
 ## 验证
 
@@ -98,7 +109,7 @@ Intel Mac 将 `osx-arm64` 换成 `osx-x64`。省略 `--rid` 会生成两份包�
 dotnet run --project tools/DesktopTests -c Release -- build/screens
 ```
 
-桌面测试用临时配置验证主题、语言、密码流程、搜索、多选、保存、文件夹恢复和日志分页，截图保存在 `build/screens`。测试用模拟对象验证 Mac 窗口逻辑。在 Mac 上还会调用 AppKit 枚举应用，并在个人目录下新建一次性空目录测试原生权限恢复。该测试不会隐藏真实窗口。
+桌面测试用临时配置验证主题、语言、密码流程、搜索、多选、保存、文件夹恢复和日志分页，截图保存在 `build/screens`。在 Mac 上还会通过 AppKit 枚举应用，并在个人目录下创建一次性目录，测试文件内容和权限恢复。安装 Xcode 命令行工具后，可用 `dotnet run --project tools/DesktopTests -c Release -- --native-window` 验证窗口隐藏、解锁和暂停。只会操作测试创建的窗口。
 
 ```powershell
 dotnet run --project tools/SecurityTests -c Release
@@ -107,3 +118,7 @@ dotnet run --project tools/SecurityTests -c Release
 ```
 
 Windows 测试使用隔离管道和临时配置。普通账户会跳过需要 SYSTEM 的完整 ACL 锁定与恢复测试。启动验证只运行指定发布目录中的程序，不安装或替换系统服务。需要手动调试时，在独立终端里为两个进程设置相同且唯一的 `APPLOCK_PIPE`、`APPLOCK_DATA`，并设置 `APPLOCK_ALLOW_DEBUG_CLIENTS=1`，分别启动 `SysGuardSvc.exe run` 和 `AppLock.exe`。不要把调试变量写进系统环境。
+
+`tools/status.py` 只读取 Windows 服务状态。`tools/pipe_test.py` 和 `tools/folder_test.py` 都运行上述隔离的 Windows 测试。测试成功后会清理本次创建的临时数据，失败时保留现场。
+
+[跨平台验证](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml) 由维护者手动启动。Windows 部分在空白托管测试机安装 2.0.0 并覆盖升级，模拟文件夹离线和卸载重试。两种 Mac 分别检查原生权限、窗口与启动。若 `dist/` 已有当前版本，测试会先核对校验值，再使用该版本的分发包。
