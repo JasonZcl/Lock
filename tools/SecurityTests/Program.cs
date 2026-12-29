@@ -36,6 +36,12 @@ static ProcessStartInfo FixtureCommand(string arg)
     return info;
 }
 
+if (args is ["--await-release", var signal])
+{
+    using var gate = EventWaitHandle.OpenExisting(signal);
+    Environment.ExitCode = gate.WaitOne(TimeSpan.FromSeconds(30)) ? 0 : 2;
+    return;
+}
 if (args.Contains("--child")) { Thread.Sleep(30000); return; }
 if (args.Contains("--launcher"))
 {
@@ -401,6 +407,7 @@ try
             Check((await positiveClient.GetSettingsAsync()).Ok, "real tray ServiceClient sends authenticated settings request");
             var promptAgent = positiveAgents.Agents.Find(positiveClient.Hello!.SessionId);
             Check(promptAgent?.CanPrompt == true, "long-lived tray client can display prompts");
+            await AppFlowChecks.Run(positiveAgents.Engine, positiveClient, Check);
             using (var shell = new ServiceClient(action => action(), folderCommand: true))
             {
                 shell.Start();
@@ -565,7 +572,8 @@ sealed class AgentHubFixture : IDisposable
 {
     private readonly LockEngine _engine;
     private readonly FolderManager _folders;
-    public CancellationTokenSource Cancellation { get; } = new(TimeSpan.FromSeconds(25));
+    public LockEngine Engine => _engine;
+    public CancellationTokenSource Cancellation { get; } = new(TimeSpan.FromSeconds(60));
     public PipeServer Server { get; }
     public AgentHub Agents { get; } = new();
 

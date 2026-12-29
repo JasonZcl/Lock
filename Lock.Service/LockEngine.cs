@@ -52,53 +52,69 @@ public sealed class LockEngine : IDisposable
         _agents.Disconnected += OnAgentDisconnected;
     }
 
+    private HashSet<string> _activeRules = [];
+
     public void Start()
     {
-        AdoptRunningProcesses();
+        lock (_sync) Configure(_config.GetSettings());
         _monitor.Start();
     }
 
     public int PendingCount { get { lock (_sync) return _pending.Count; } }
 
-    /// <summary>
-    /// 把当前已在运行的、与锁定规则匹配的进程登记为“已解锁”。
-    /// 否则像企业微信这类多进程程序，在添加锁之前就已运行的实例后续派生子进程时会被误拦截。
-    /// 服务启动和设置变更时都要调用。
-    /// </summary>
-    public void AdoptRunningProcesses()
+    // Serialize a settings change with incoming process notifications and replies.
+    // A failed write must leave both the monitor and existing prompts untouched.
+    internal void ApplySettings(LockSettings settings)
     {
-        var settings = _config.GetSettings();
-        if (settings.LockedApps.Count == 0) return;
-
-        var buffer = new uint[1024];
-        var count = NativeMethods.EnumProcessIds(ref buffer);
-        var adopted = 0;
-
         lock (_sync)
         {
-            for (var i = 0; i < count; i++)
+            _config.SetSettings(settings);
+            Configure(settings);
+        }
+    }
+
+    private void Configure(LockSettings settings)
+    {
+        var active = settings.LockedApps.Where(a => !settings.Paused && a.Enabled).Select(a => a.Key).ToHashSet();
+        if (_activeRules.SetEquals(active)) return;
+        var existing = _monitor.Configure(settings);
+        _activeRules = active;
+        bool Inactive(string key) => !active.Contains(key[(key.IndexOf('|') + 1)..]);
+        foreach (var key in _lastUnlock.Keys.Where(Inactive).ToArray()) _lastUnlock.Remove(key);
+        foreach (var key in _unlocked.Keys.Where(Inactive).ToArray()) _unlocked.Remove(key);
+
+        // A name-only prompt can cover several paths. Re-evaluate each instance
+        // if the rule was removed or narrowed to a specific installation.
+        foreach (var pending in _pending.Values.Where(p => Inactive(p.Key)).ToArray())
+        {
+            foreach (var (pid, created) in pending.Pids.ToArray())
             {
-                var pid = buffer[i];
-                if (pid == 0 || pid == (uint)Environment.ProcessId) continue;
-
-                var path = NativeMethods.GetProcessImagePath(pid);
-                if (path == null) continue;
-
-                var exe = Path.GetFileName(path).ToLowerInvariant();
-                var app = settings.LockedApps.FirstOrDefault(a => a.Matches(exe, path));
-                if (app == null) continue;
-
-                // 已经在等待解锁的不动
-                if (_pending.Values.Any(p => p.Pids.ContainsKey(pid))) continue;
-
-                if (NativeMethods.GetProcessSessionId(pid) is not { } sessionId) continue;
-                MarkUnlocked(ScopeKey(app.Key, sessionId), pid);
-                adopted++;
+                if (active.Count != 0)
+                {
+                    var path = NativeMethods.GetProcessImagePath(pid);
+                    if (settings.LockedApps.Any(a => a.Matches(pending.ExeName, path))) continue;
+                }
+                ResumeIfSame(pid, created);
+                pending.Pids.Remove(pid);
             }
+            if (pending.Pids.Count != 0) continue;
+            _pending.Remove(pending.RequestId);
+            _ = pending.Agent.SendEventAsync(Protocol.EvUnlockClosed, new UnlockClosedEvent
+            {
+                RequestId = pending.RequestId, Reason = LogEvents.SettingsChanged,
+            });
         }
 
-        if (adopted > 0)
-            ServiceLog.Info($"已将 {adopted} 个运行中的匹配进程登记为已解锁（添加锁之前已在运行）");
+        // Pre-existing instances can spawn their own children without a prompt.
+        // Never adopt a suspended instance while its prompt is still open.
+        foreach (var info in existing)
+        {
+            if (info.Pid == (uint)Environment.ProcessId ||
+                _pending.Values.Any(p => p.Pids.TryGetValue(info.Pid, out var time) && time == info.CreatedAt)) continue;
+            var app = settings.LockedApps.FirstOrDefault(a => a.Matches(info.ExeName, info.FullPath));
+            if (app == null || NativeMethods.GetProcessSessionId(info.Pid) is not { } sessionId) continue;
+            MarkUnlocked(ScopeKey(app.Key, sessionId), info.Pid, info.CreatedAt);
+        }
     }
 
     // ---- 新进程 ----
@@ -106,26 +122,21 @@ public sealed class LockEngine : IDisposable
     private void OnProcessStarted(ProcessMonitor.ProcessInfo info)
     {
         if (info.CreatedAt == null || NativeMethods.GetProcessCreationTime(info.Pid) != info.CreatedAt) return;
-        var settings = _config.MatchApplication(info.ExeName, info.FullPath);
-        var app = settings.App;
-        if (app == null)
-        {
-            // 同名但路径不同的程序不拦截，记一条诊断日志方便排查“为什么没锁住”
-            if (settings.NameMatched)
-                ServiceLog.Info($"路径不匹配，未拦截：pid={info.Pid} {info.FullPath}");
-            return;
-        }
-
-        // 不拦截自己和托盘程序
         if (info.Pid == (uint)Environment.ProcessId) return;
         if (_agents.All().Any(c => c.ProcessId == info.Pid && AgentHub.IsGenuine(c))) return;
-
         if (NativeMethods.GetProcessSessionId(info.Pid) is not { } sessionId) return;
-        var key = ScopeKey(app.Key, sessionId);
-        Pending? created = null;
 
         lock (_sync)
         {
+            var settings = _config.MatchApplication(info.ExeName, info.FullPath);
+            var app = settings.App;
+            if (app == null)
+            {
+                if (settings.NameMatched)
+                    ServiceLog.Info($"路径不匹配，未拦截：pid={info.Pid} {info.FullPath}");
+                return;
+            }
+            var key = ScopeKey(app.Key, sessionId);
             PruneUnlocked();
             // 1. 宽限期
             if (settings.UnlockGraceSeconds > 0
@@ -171,7 +182,7 @@ public sealed class LockEngine : IDisposable
                 return;
             }
 
-            created = new Pending
+            var created = new Pending
             {
                 RequestId = Guid.NewGuid().ToString("N"),
                 Key = key,
@@ -183,16 +194,17 @@ public sealed class LockEngine : IDisposable
             };
             created.Add(info.Pid, info.CreatedAt.Value);
             _pending[created.RequestId] = created;
-        }
 
-        _ = created.Agent.SendEventAsync(Protocol.EvUnlockRequest, new UnlockRequestEvent
-        {
-            RequestId = created.RequestId,
-            DisplayName = DisplayNameOf(created.App),
-            ExeName = created.ExeName,
-            FullPath = created.FullPath ?? created.App.FullPath,
-            MaxAttempts = settings.MaxAttempts,
-        });
+            // Queue the prompt before any subsequent settings change can close it.
+            _ = created.Agent.SendEventAsync(Protocol.EvUnlockRequest, new UnlockRequestEvent
+            {
+                RequestId = created.RequestId,
+                DisplayName = DisplayNameOf(created.App),
+                ExeName = created.ExeName,
+                FullPath = created.FullPath ?? created.App.FullPath,
+                MaxAttempts = settings.MaxAttempts,
+            });
+        }
     }
 
     // ---- 托盘程序的回应 ----

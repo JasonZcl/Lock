@@ -238,9 +238,7 @@ public sealed class PipeServer
 
     private JsonObject HandleSetSettings(ClientSession client, LockSettings settings)
     {
-        _config.SetSettings(settings);
-        // 新加的锁对应的程序如果正在运行，它的子进程不应被拦截
-        _engine.AdoptRunningProcesses();
+        _engine.ApplySettings(settings);
         LogStore.Append(new LogEntry
         {
             Event = LogEvents.SettingsChanged,

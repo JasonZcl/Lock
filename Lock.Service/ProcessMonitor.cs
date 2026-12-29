@@ -1,83 +1,117 @@
 using System.Diagnostics;
 using Lock.Core.Native;
+using Lock.Core.Models;
 
 namespace Lock.Service;
 
-/// <summary>
-/// 后台线程轮询系统进程列表，发现新进程时回调 <see cref="ProcessStarted"/>（在监控线程上执行）。
-/// </summary>
+/// <summary>Observe only enabled rules. No timer or process scans when protection is idle.</summary>
 public sealed class ProcessMonitor : IDisposable
 {
     public sealed record ProcessInfo(uint Pid, string ExeName, string? FullPath, long? CreatedAt = null);
 
+    private readonly object _gate = new();
+    private readonly ProcessSnapshot _snapshot = new();
     private readonly TimeSpan _interval;
-    private readonly CancellationTokenSource _cts = new();
+    private HashSet<string> _names = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<uint, long> _known = [], _current = [];
     private Thread? _thread;
+    private bool _stopping;
 
     public event Action<ProcessInfo>? ProcessStarted;
 
     public ProcessMonitor(TimeSpan? interval = null)
     {
-        _interval = interval ?? TimeSpan.FromMilliseconds(200);
+        _interval = interval ?? TimeSpan.FromMilliseconds(50);
     }
 
     public void Start()
     {
-        if (_thread != null) return;
-
-        _thread = new Thread(Loop)
+        lock (_gate)
         {
-            IsBackground = true,
-            Name = "AppLock.ProcessMonitor",
-            Priority = ThreadPriority.AboveNormal,
-        };
-        _thread.Start();
+            ObjectDisposedException.ThrowIf(_stopping, this);
+            if (_thread != null) return;
+            _thread = new Thread(Loop) { IsBackground = true, Name = "AppLock.ProcessMonitor" };
+            _thread.Start();
+        }
+    }
+
+    // Take the baseline before returning from a settings change. The next launch,
+    // even immediately after saving, must not be mistaken for an existing app.
+    internal List<ProcessInfo> Configure(LockSettings settings)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!settings.Paused)
+            foreach (var rule in settings.LockedApps.Where(a => a.Enabled))
+                names.Add(rule.MatchMode == MatchMode.FullPath ? Path.GetFileName(rule.FullPath!) : rule.ExeName);
+
+        lock (_gate)
+        {
+            if (_stopping) return [];
+            try { _snapshot.Read(names, null, _current); }
+            catch (Exception e)
+            {
+                _current.Clear();
+                ServiceLog.Error("读取初始进程列表失败，将重试", e);
+            }
+            var existing = new List<ProcessInfo>();
+            foreach (var (pid, created) in _current)
+            {
+                if (Resolve(pid, created) is not { } info || !names.Contains(info.ExeName)) continue;
+                // A launch under an existing rule can coincide with adding a
+                // different one. Leave that launch for the next notification.
+                if (_names.Contains(info.ExeName) && (!_known.TryGetValue(pid, out var old) || old != created))
+                    _current.Remove(pid);
+                else
+                    existing.Add(info);
+            }
+            _names = names;
+            (_known, _current) = (_current, _known);
+            _current.Clear();
+            Monitor.PulseAll(_gate);
+            return existing;
+        }
     }
 
     private void Loop()
     {
-        var buffer = new uint[1024];
-        var known = new Dictionary<uint, long>();
-
-        // 首次快照：已在运行的进程视为已知，不做拦截
-        var count = NativeMethods.EnumProcessIds(ref buffer);
-        for (var index = 0; index < count; index++)
-            if (NativeMethods.GetProcessCreationTime(buffer[index]) is { } created) known[buffer[index]] = created;
-
-        var current = new Dictionary<uint, long>();
-        var token = _cts.Token;
-
-        while (!token.IsCancellationRequested)
+        var errors = 0;
+        var pending = new List<ProcessInfo>();
+        while (true)
         {
-            try
+            lock (_gate)
             {
-                count = NativeMethods.EnumProcessIds(ref buffer);
-                current.Clear();
-                for (var index = 0; index < count; index++)
-                    if (NativeMethods.GetProcessCreationTime(buffer[index]) is { } created) current[buffer[index]] = created;
-
-                foreach (var (pid, created) in current)
+                while (!_stopping && _names.Count == 0) Monitor.Wait(_gate);
+                if (_stopping) return;
+                pending.Clear();
+                try
                 {
-                    if (pid == 0 || (known.TryGetValue(pid, out var previous) && previous == created)) continue;
-
-                    var info = Resolve(pid, created);
-                    if (info != null)
+                    _snapshot.Read(_names, _known, _current);
+                    foreach (var (pid, created) in _current)
                     {
-                        try { ProcessStarted?.Invoke(info); }
-                        catch (Exception ex) { ServiceLog.Error("ProcessStarted 处理异常", ex); }
+                        if (_known.TryGetValue(pid, out var prior) && prior == created) continue;
+                        if (Resolve(pid, created) is { } info && _names.Contains(info.ExeName)) pending.Add(info);
                     }
+                    (_current, _known) = (_known, _current);
+                    errors = 0;
                 }
-
-                // 用当前快照替换已知集合，PID 被复用时也能重新识别
-                known.Clear();
-                foreach (var entry in current) known[entry.Key] = entry.Value;
+                catch (Exception ex)
+                {
+                    if (errors++ == 0) ServiceLog.Error("读取进程列表失败，将重试", ex);
+                }
             }
-            catch (Exception ex)
+
+            // The handler may query settings or contact the agent. Never hold the
+            // monitor gate across either operation.
+            foreach (var info in pending)
             {
-                ServiceLog.Error("枚举进程失败", ex);
+                try { ProcessStarted?.Invoke(info); }
+                catch (Exception ex) { ServiceLog.Error("ProcessStarted 处理异常", ex); }
             }
-
-            if (token.WaitHandle.WaitOne(_interval)) break;
+            lock (_gate)
+            {
+                if (_stopping) return;
+                if (_names.Count > 0) Monitor.Wait(_gate, errors == 0 ? _interval : TimeSpan.FromSeconds(1));
+            }
         }
     }
 
@@ -108,7 +142,11 @@ public sealed class ProcessMonitor : IDisposable
 
     public void Dispose()
     {
-        _cts.Cancel();
-        if (_thread == null || _thread.Join(TimeSpan.FromSeconds(2))) _cts.Dispose();
+        lock (_gate)
+        {
+            _stopping = true;
+            Monitor.PulseAll(_gate);
+        }
+        if (_thread != Thread.CurrentThread) _thread?.Join(TimeSpan.FromSeconds(2));
     }
 }
