@@ -85,7 +85,10 @@ public partial class ServicePanel : UserControl
             });
         }
         catch (Win32Exception e) when (e.NativeErrorCode == 1223) { }
-        catch (Exception e) { error = e.Message; }
+        catch (Exception e)
+        {
+            error = $"{T(uninstall ? "UninstallFailed" : "RepairFailed")}\n\n{Message(e.Message)}\n{ConfigStore.ServiceLogPath}";
+        }
         finally
         {
             _running = false;
@@ -93,6 +96,6 @@ public partial class ServicePanel : UserControl
             Refresh(_client);
             Completed?.Invoke();
         }
-        if (error != null) await Dialog.Info(owner.IsVisible ? owner : null, Message(error), T("Error"));
+        if (error != null) await Dialog.Info(owner.IsVisible ? owner : null, error, T("Error"));
     }
 }

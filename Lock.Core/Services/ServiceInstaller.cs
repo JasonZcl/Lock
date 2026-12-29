@@ -77,7 +77,7 @@ public static class ServiceInstaller
         StartAndWait();
 
         // 启动成功后再加固权限：非 SYSTEM 无法停止 / 暂停
-        Run("sc.exe", $"sdset {ServiceName} {HardenedSddl}");
+        Check(Run("sc.exe", $"sdset {ServiceName} {HardenedSddl}"));
 
         if (File.Exists(agentPath))
         {
@@ -296,7 +296,7 @@ public static class ServiceInstaller
                 </Principal>
               </Principals>
               <Settings>
-                <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+                <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>
                 <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
                 <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
                 <AllowHardTerminate>false</AllowHardTerminate>

@@ -213,6 +213,8 @@ internal static partial class Strings
         ["NotInstalled"] = ("未安装", "Not installed"),
         ["Stopped"] = ("已停止", "Stopped"),
         ["Uninstalled"] = ("服务已卸载", "Service uninstalled"),
+        ["UninstallFailed"] = ("卸载未完成。请确认受保护的目录仍在原位，检查下方日志后重试。", "Uninstall did not complete. Check that protected folders are at their original paths and review the log below before retrying."),
+        ["RepairFailed"] = ("服务安装或修复未完成。请检查下方日志后重试。", "Service setup or repair did not complete. Review the log below before retrying."),
         ["Working"] = ("正在处理…", "Working…"),
         ["NoPermission"] = ("无法访问数据，请检查文件夹权限。", "Can’t access data. Check folder permissions."),
         ["CredentialsUnavailable"] = ("无法读取配置，请先恢复配置备份。", "Unable to read the configuration. Restore your backup first."),
