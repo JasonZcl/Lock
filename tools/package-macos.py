@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import plistlib
+import re
 import shutil
 import stat
 import struct
@@ -116,12 +117,15 @@ def notarize(app, archive, profile):
     run("xcrun", "stapler", "validate", app)
 
 
-def verify(archive, rid, check_pages=False, require_notary=False):
+def verify(archive, rid, check_pages=False, require_notary=False, version=VERSION):
     prefix = "AppLock.app/Contents/"
     with zipfile.ZipFile(archive) as z:
         info = plistlib.loads(z.read(prefix + "Info.plist"))
-        if info["CFBundleExecutable"] != "AppLock" or info["CFBundleShortVersionString"] != VERSION:
+        if (info["CFBundleExecutable"] != "AppLock" or info["CFBundleShortVersionString"] != version
+                or info["CFBundleVersion"] != version or info["CFBundleIconFile"] != "AppLock.icns"):
             raise ValueError("Invalid bundle metadata")
+        if version == VERSION and z.read(prefix + "Resources/AppLock.icns") != (INSTALLER / "AppLock.icns").read_bytes():
+            raise ValueError("The packaged icon differs from the current macOS resource")
         for required in ("MacOS/AppLock", "MacOS/libHarfBuzzSharp.dylib",
                          "MacOS/libAvaloniaNative.dylib", "MacOS/libSkiaSharp.dylib", "Resources/AppLock.icns",
                          "Resources/zh-Hans.lproj/InfoPlist.strings", "_CodeSignature/CodeResources"):
@@ -158,8 +162,8 @@ def verify(archive, rid, check_pages=False, require_notary=False):
                 run("spctl", "--assess", "--type", "execute", "--verbose=2", extracted)
 
 
-def package_name(rid):
-    return f"AppLock-{VERSION}-{rid}.zip"
+def package_name(rid, version=VERSION):
+    return f"AppLock-{version}-{rid}.zip"
 
 
 def build(rid, dest, rcodesign, identity, notary_profile=None):
@@ -207,13 +211,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rid", choices=CPUS, help="Default builds both architectures")
     parser.add_argument("--out", type=Path, default=ROOT / "build" / "packages",
-                        help="Build or verify ZIPs here (default: build/packages). Use --out dist to check published ZIPs.")
+                        help="Build or verify ZIPs here (default: build/packages).")
+    parser.add_argument("--version", help="Verify archived ZIPs for this version instead of the current project version")
     parser.add_argument("--verify-only", action="store_true", help="Check existing ZIPs in the output directory without rebuilding")
     parser.add_argument("--rcodesign", type=Path, help="Ad hoc signing tool for cross builds")
     parser.add_argument("--identity", default="-", help="Developer ID Application identity on macOS (default: ad hoc)")
     parser.add_argument("--notary-profile", help="Submit to Apple using this existing notarytool Keychain profile and staple the result")
     parser.add_argument("--require-notarization", action="store_true", help="Require a valid stapled ticket when verifying an existing ZIP on macOS")
     args = parser.parse_args()
+    if args.version is not None and (not args.verify_only or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2,3}", args.version)):
+        parser.error("--version can only select a numeric version with --verify-only")
     if args.verify_only and (args.identity != "-" or args.notary_profile is not None or args.rcodesign):
         parser.error("Verification cannot request signing or a notarization submission")
     if args.require_notarization and (not args.verify_only or sys.platform != "darwin"):
@@ -224,8 +231,10 @@ if __name__ == "__main__":
         parser.error("--notary-profile requires a named Keychain profile and a Developer ID Application identity")
     for target in ([args.rid] if args.rid else CPUS):
         if args.verify_only:
-            package = args.out.resolve() / package_name(target)
-            verify(package, target, check_pages=sys.platform != "darwin", require_notary=args.require_notarization)
+            version = args.version or VERSION
+            package = args.out.resolve() / package_name(target, version)
+            verify(package, target, check_pages=sys.platform != "darwin", require_notary=args.require_notarization,
+                   version=version)
             print(f"Verified {package}", flush=True)
         else:
             build(target, args.out.resolve(), args.rcodesign.resolve() if args.rcodesign else None, args.identity, args.notary_profile)

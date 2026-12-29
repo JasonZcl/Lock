@@ -3,7 +3,7 @@
 ; 通过 /D 传入：AppVersion、SourceDir（publish 目录）、OutputDir
 
 #ifndef AppVersion
-  #define AppVersion "2.0.1"
+  #define AppVersion "2.0.2"
 #endif
 #ifndef SourceDir
   #ifdef SelfContained

@@ -1,4 +1,6 @@
 * text=auto
+.gitattributes text eol=lf
+.gitignore text eol=lf
 
 # Sources and documentation shared between Windows and macOS
 *.cs text eol=lf
@@ -26,3 +28,7 @@
 *.png binary
 *.exe binary
 *.zip binary
+
+# Keep historical installers and nested source ZIPs out of source archives.
+/dist/*.exe export-ignore
+/dist/*.zip export-ignore

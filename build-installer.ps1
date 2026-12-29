@@ -1,7 +1,7 @@
 ﻿# 构建 Windows 安装程序，默认写入 build\packages，保留 dist 中的已发布版本。
 # 用法：
 #   .\build-installer.ps1                       # 版本号取自 Directory.Build.props 的 <Version>
-#   .\build-installer.ps1 -Version 2.0.1
+#   .\build-installer.ps1 -Version 2.0.2
 #   .\build-installer.ps1 -SelfContained        # 自带 .NET 运行时
 param(
     [string]$Version,

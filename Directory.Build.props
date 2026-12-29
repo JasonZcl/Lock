@@ -1,7 +1,7 @@
 <Project>
     <PropertyGroup>
         <!-- 产品版本：exe 文件属性与安装包共用，发版时改这里 -->
-        <Version>2.0.1</Version>
+        <Version>2.0.2</Version>
         <Product>AppLock</Product>
         <Company>ZhaoCongLin</Company>
         <RepositoryType>git</RepositoryType>

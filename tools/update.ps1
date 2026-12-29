@@ -3,15 +3,26 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$PackageDirectory,
-    [string]$InstallDir
+    [string]$InstallDir,
+    [string]$Version
 )
 $ErrorActionPreference = 'Stop'
-if (!$PackageDirectory) { $PackageDirectory = Join-Path $PSScriptRoot '..\dist' }
-$version = ([xml](Get-Content -Raw -Encoding UTF8 "$PSScriptRoot\..\Directory.Build.props")).Project.PropertyGroup.Version
-if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw 'Invalid package version' }
-$filename = "AppLock-Setup-$version.exe"
+if (!$Version) {
+    $Version = ([xml](Get-Content -Raw -Encoding UTF8 "$PSScriptRoot\..\Directory.Build.props")).Project.PropertyGroup.Version
+}
+if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw 'Invalid package version' }
+$filename = "AppLock-Setup-$Version.exe"
+if (!$PackageDirectory) {
+    $PackageDirectory = Join-Path $PSScriptRoot '..\dist'
+    if (!(Test-Path -LiteralPath (Join-Path $PackageDirectory $filename))) {
+        $PackageDirectory = Join-Path $PSScriptRoot "..\artifacts\$Version"
+    }
+}
+if (!(Test-Path -LiteralPath (Join-Path $PackageDirectory $filename) -PathType Leaf)) {
+    throw "Download $filename and its SHA-256 list from GitHub Releases, then specify -PackageDirectory."
+}
 $installer = Get-Item -LiteralPath (Join-Path $PackageDirectory $filename)
-$manifest = Join-Path $PackageDirectory "AppLock-$version-SHA256SUMS.txt"
+$manifest = Join-Path $PackageDirectory "AppLock-$Version-SHA256SUMS.txt"
 if ($installer.LinkType -or $installer.PSIsContainer) { throw 'Expected a regular installer file.' }
 $options = @{ FilePath = $installer.FullName; PassThru = $true }
 if ($InstallDir) {
