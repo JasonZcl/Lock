@@ -14,6 +14,30 @@ using Lock.Core.Services;
 using Lock.Service;
 using Lock.Services;
 
+if (args is ["--seed-hosted-folders", var testRoot])
+{
+    var drive = Path.GetPathRoot(Environment.SystemDirectory)!;
+    if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true"
+        || Environment.GetEnvironmentVariable("APPLOCK_CI_HOST") != "github-hosted"
+        || Environment.GetEnvironmentVariable("APPLOCK_DATA") != null
+        || !ServiceInstaller.IsAdministrator() || ServiceInstaller.QueryState() != ServiceInstaller.ServiceState.NotInstalled
+        || Directory.Exists(ConfigStore.DataDirectory) || Path.GetDirectoryName(testRoot) != drive
+        || !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(testRoot), @"^AppLock-Verify-[0-9a-f]{32}$"))
+        throw new InvalidOperationException("Folder seeding requires a clean, hosted Windows runner");
+    string[] paths = [Path.Combine(testRoot, "Sample"), Path.Combine(testRoot, "Volume", "Archive")];
+    if (paths.Any(p => FolderLocker.WhyForbidden(p) != null)) throw new IOException("Invalid disposable path");
+    ConfigStore.EnsureSecuredDirectory();
+    var fixture = new ConfigManager();
+    if (fixture.Setup(Guid.NewGuid().ToString("N")) == null) throw new InvalidOperationException("Expected empty configuration");
+    fixture.UpdateFolders(list =>
+    {
+        foreach (var path in paths) list.Add(new LockedFolder { Path = path, DisplayName = Path.GetFileName(path) });
+        return (true, 0);
+    });
+    Console.WriteLine("Prepared two disposable folder records");
+    return;
+}
+
 if (args.Length == 4 && args[0] == "--scm-probe")
 {
     var lookup = typeof(NativeMethods).Assembly.GetType("Lock.Core.Native.ServiceIdentity")!.GetMethod("Matches")!;

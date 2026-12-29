@@ -1,0 +1,114 @@
+name: Verify AppLock release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  windows:
+    name: Windows x64 · install, upgrade and recovery
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Build, test desktop and verify isolated Windows service
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build Lock.sln -c Release -warnaserror
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          foreach ($suite in 'DesktopTests','SecurityTests') {
+            dotnet run --project "tools/$suite" -c Release 2>&1 | Tee-Object -FilePath "$suite.log"
+            if ($LASTEXITCODE) {
+              Write-Host ('::error::' + ((Get-Content "$suite.log" -Tail 14) -join ' | '))
+              throw "$suite failed"
+            }
+          }
+      - name: Prepare installer
+        shell: pwsh
+        run: |
+          $candidate = 'dist/AppLock-Setup-2.0.1.exe'
+          if (Test-Path $candidate) {
+            $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
+            if ((Get-Content 'dist/AppLock-2.0.1-SHA256SUMS.txt') -notcontains "$hash  AppLock-Setup-2.0.1.exe") {
+              throw 'Distributed installer checksum mismatch'
+            }
+          } else {
+            if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -and !(Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+              choco install innosetup --yes --no-progress
+              if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
+            }
+            ./build-installer.ps1 -SelfContained -OutputDirectory build/candidate
+            $candidate = 'build/candidate/AppLock-Setup-2.0.1.exe'
+          }
+          "APPLOCK_INSTALLER=$candidate" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Verify SYSTEM protection, failed uninstall, retry and ACL restoration
+        shell: pwsh
+        env:
+          APPLOCK_CI_HOST: ${{ runner.environment }}
+        run: ./tools/WindowsLifecycle.ps1 -Installer $env:APPLOCK_INSTALLER
+
+  mac:
+    name: macOS · ${{ matrix.rid }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: macos-15
+            rid: osx-arm64
+            arch: arm64
+          - host: macos-15-intel
+            rid: osx-x64
+            arch: x86_64
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Build and verify native folder recovery and desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          dotnet build tools/DesktopTests -c Release -warnaserror
+          dotnet run --project tools/DesktopTests -c Release --no-build 2>&1 | tee desktop.log || {
+            echo "::error::$(tail -n 14 desktop.log | tr '\n' ' ')"
+            exit 1
+          }
+          grep -q 'PASS native AppKit and Darwin directory recovery' desktop.log
+      - name: Exercise a disposable native AppKit window
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/DesktopTests -c Release --no-build -- --native-window 2>&1 | tee window.log || {
+            echo "::error::$(tail -n 14 window.log | tr '\n' ' ')"
+            exit 1
+          }
+      - name: Verify bundle, Apple code signature integrity and cold start
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/check-macos.py "${{ matrix.rid }}" 2>&1 | tee package.log || {
+            echo "::error::$(tail -n 18 package.log | tr '\n' ' ')"
+            exit 1
+          }
