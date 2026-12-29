@@ -20,6 +20,16 @@ internal sealed class UiChecks(Action<bool, string> check, Action<Window, string
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
+    internal static async Task SubmitAppPassword(AccessWindow prompt, string password)
+    {
+        var submit = Get<Button>(prompt, "Submit");
+        Get<TextBox>(prompt, "PasswordBox").Text = password;
+        Click(submit);
+        await Until(() => !prompt.IsVisible || submit.IsEnabled, "window password verification");
+        if (prompt.IsVisible && !Get<TextBlock>(prompt, "ErrorText").IsVisible)
+            throw new InvalidOperationException("Password submission did not produce a result");
+    }
+
     internal void Shortcut(Window window, Key key)
     {
         var ev = new KeyEventArgs

@@ -52,7 +52,9 @@ dotnet run --project tests/DesktopTests -c Release -- build/screens
 dotnet run --project tests/DesktopTests -c Release --no-build -- --native-window
 ```
 
-桌面测试使用临时设置并将截图输出到 `build/screens`。Mac 还会在当前账户主目录内创建一次性目录，验证目录身份和权限恢复。原生窗口测试使用独立的 AppKit 测试程序，覆盖隐藏、密码验证和暂停保护。
+桌面测试使用临时设置并将截图输出到 `build/screens`。Mac 还会在当前账户主目录内创建一次性目录，验证目录身份和权限恢复。
+
+原生窗口测试需要已登录的图形会话。它会启动独立的 AppKit 测试程序，使用临时配置和随机密码，在实际验证窗口内测试错误密码和正确密码。测试分别覆盖运行中添加规则、带规则重新启动和暂停保护，并对照 AppLock 检测结果与测试窗口自身报告的可见状态。
 
 ## 构建分发包
 

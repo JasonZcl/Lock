@@ -1,19 +1,16 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
+using Avalonia.Controls;
+using Avalonia.Threading;
 using Lock.Core.Models;
+using Lock.Core.Services;
 using Lock.Platforms.Mac;
+using Lock.Views;
 
 [SupportedOSPlatform("macos")]
 internal static class MacWindowCheck
 {
-    private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
-    private static readonly nint Mode = Marshal.ReadIntPtr(NativeLibrary.GetExport(
-        NativeLibrary.Load(CoreFoundation), "kCFRunLoopDefaultMode"));
-
-    [DllImport(CoreFoundation)]
-    private static extern int CFRunLoopRunInMode(nint mode, double seconds, byte returnAfterSourceHandled);
-
     public static void Run(string root)
     {
         string bundle = Path.Combine(root, "WindowProbe.app");
@@ -34,69 +31,138 @@ internal static class MacWindowCheck
         })!;
         compiler.WaitForExit();
         if (compiler.ExitCode != 0) throw new InvalidOperationException("Could not compile the AppKit test window");
-        // Finder starts regular apps via Launch Services. Directly executing
-        // Contents/MacOS/... may leave NSRunningApplication.launchDate unset.
-        using var app = Process.Start(new ProcessStartInfo("/usr/bin/open") { ArgumentList = { "-n", "-W", bundle } })!;
-        try
+        // Drive the same native event queue, timer and password window as the
+        // desktop app. Manually pumping CFRunLoop does not dispatch all UI events.
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(75));
+        var test = new TaskCompletionSource();
+        Dispatcher.UIThread.Post(async () =>
         {
-            var workspace = new MacWorkspace();
-            RunningApp WaitFor(bool hidden, MacAppGuard? monitor = null)
+            try { await ExerciseAsync(root, bundle); test.TrySetResult(); }
+            catch (Exception e) { test.TrySetException(e); }
+            finally { stop.Cancel(); }
+        });
+        Dispatcher.UIThread.MainLoop(stop.Token);
+        if (!test.Task.IsCompleted) throw new TimeoutException("AppKit test did not finish");
+        test.Task.GetAwaiter().GetResult();
+    }
+
+    private static async Task ExerciseAsync(string root, string bundle)
+    {
+        if (ConfigStore.DataDirectory != root || File.Exists(ConfigStore.ConfigPath) || File.Exists(ConfigStore.BackupPath))
+            throw new InvalidOperationException("Window test requires its own empty configuration");
+        var workspace = new MacWorkspace();
+        using var client = new MacClient(action => Dispatcher.UIThread.Post(action), workspace,
+            _ => throw new InvalidOperationException("The window test must not access folders"));
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.Connected += () => ready.TrySetResult();
+        client.Start();
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var password = Guid.NewGuid().ToString("N");
+        if (!(await client.SetupAsync(password)).Ok || !(await client.LoginAsync(password)).Ok)
+            throw new InvalidOperationException("Could not initialize disposable test credentials");
+
+        AccessWindow? prompt = null;
+        int requests = 0;
+        client.UnlockRequested += request =>
+        {
+            requests++;
+            prompt = new AccessWindow(client, AccessMode.Unlock, request) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+            prompt.Show();
+            prompt.Activate();
+        };
+        client.UnlockClosed += _ => prompt?.EndRequest();
+
+        async Task Apply(LockSettings settings)
+        {
+            var change = await client.SetSettingsAsync(settings);
+            if (!change.Ok) throw new InvalidOperationException($"Test rule failed ({change.Error})");
+        }
+        static LockSettings Rule(string path) => new()
+        {
+            LockedApps = [new LockedApp { ExeName = "WindowProbe.app", FullPath = path }]
+        };
+
+        async Task<string> TestLaunch(string? protectedPath)
+        {
+            var finished = Path.Combine(root, "finished");
+            if (protectedPath != null)
+            {
+                File.Delete(finished);
+                await Apply(Rule(protectedPath));
+            }
+            // Launch Services assigns the launch date used to verify process identity.
+            using var app = Process.Start(new ProcessStartInfo("/usr/bin/open") { ArgumentList = { "-n", "-W", bundle } })!;
+            var diagnostic = Path.Combine(root, "diagnostic");
+            string ReadProbe() => File.Exists(diagnostic) ? File.ReadAllText(diagnostic) : "";
+            async Task<RunningApp> WaitFor(bool hidden, [CallerLineNumber] int line = 0)
             {
                 var sw = Stopwatch.StartNew();
+                // Require a fresh heartbeat from the actual window as well as the
+                // external NSRunningApplication snapshot. Neither alone is sufficient.
+                var previous = ReadProbe();
+                var expected = hidden ? "hidden=1 visible=0" : "hidden=0 visible=1";
                 RunningApp? instance = null;
                 while (sw.Elapsed < TimeSpan.FromSeconds(10))
                 {
                     if (app.HasExited) throw new InvalidOperationException($"Test window exited ({app.ExitCode})");
-                    CFRunLoopRunInMode(Mode, monitor == null ? 0.05 : 0.25, 0);
-                    monitor?.Tick();
+                    await Task.Delay(50);
+                    Dispatcher.UIThread.VerifyAccess();
                     instance = workspace.Snapshot().FirstOrDefault(x =>
                         x.Instance.Path == bundle || x.Instance.Path == "/private" + bundle);
-                    if (instance?.Hidden == hidden) return instance;
+                    var report = ReadProbe();
+                    if (instance is { FinishedLaunching: true } && instance.Hidden == hidden &&
+                        (prompt?.IsVisible == true) == hidden && client.ConnectionError == null &&
+                        report != previous && report.StartsWith($"pid={instance.Instance.Pid} ", StringComparison.Ordinal) &&
+                        report.EndsWith(expected, StringComparison.Ordinal)) return instance;
                 }
-                var diagnostic = Path.Combine(root, "diagnostic");
-                var reason = File.Exists(diagnostic) ? File.ReadAllText(diagnostic) : "No window created";
-                throw new TimeoutException($"Expected hidden={hidden}, ready={instance?.FinishedLaunching}, hideFailed={monitor?.HideFailed}. {reason}");
+                throw new TimeoutException($"Line {line} expected hidden={hidden}, ready={instance?.FinishedLaunching}, " +
+                    $"snapshot={instance?.Hidden}, prompts={requests}, open={prompt?.IsVisible}, error={client.ConnectionError}. {ReadProbe()}");
             }
+            try
+            {
+                if (protectedPath == null)
+                {
+                    var target = await WaitFor(hidden: false);
+                    protectedPath = target.Instance.Path;
+                    await Apply(Rule(protectedPath));
+                    await WaitFor(hidden: true);
+                    if (requests != 1 || prompt == null) throw new InvalidOperationException("Expected one password prompt");
+                    await UiChecks.SubmitAppPassword(prompt, "intentionally-wrong");
+                    await WaitFor(hidden: true);
+                    await UiChecks.SubmitAppPassword(prompt, password);
+                    if (!prompt.Successful) throw new InvalidOperationException("Correct password rejected");
+                    await WaitFor(hidden: false);
+                    if (workspace.Hide(target.Instance with { LaunchTime = target.Instance.LaunchTime + 1 }))
+                        throw new InvalidOperationException("Mismatched launch identity accepted");
+                    await Apply(new LockSettings());
+                    Console.WriteLine("PASS protect a running app, reject wrong password and restore the approved instance");
+                }
+                else
+                {
+                    await WaitFor(hidden: true);
+                    var settings = Rule(protectedPath);
+                    settings.Paused = true;
+                    await Apply(settings);
+                    await WaitFor(hidden: false);
+                    if (requests != 2 || (await client.GetStatusAsync()).Data?.PendingCount != 0)
+                        throw new InvalidOperationException("Pause failed to close exactly one pending request");
+                    Console.WriteLine("PASS native AppKit cold launch, hide and pause");
+                }
+                return protectedPath;
+            }
+            finally
+            {
+                prompt?.EndRequest();
+                File.WriteAllText(finished, "");
+                if (!app.WaitForExit(5000))
+                {
+                    app.Kill();
+                    throw new TimeoutException("The disposable window did not exit");
+                }
+            }
+        }
 
-            var target = WaitFor(hidden: false);
-            var guard = new MacAppGuard(workspace, _ => { }, TimeProvider.System);
-            string? challenge = null;
-            guard.Requested += request => challenge = request.RequestId;
-            var settings = new LockSettings { LockedApps = [new LockedApp
-            {
-                ExeName = "WindowProbe.app", FullPath = target.Instance.Path
-            }] };
-            guard.Configure(settings);
-            WaitFor(hidden: true, guard);
-            if (challenge == null || guard.HideFailed) throw new InvalidOperationException("Window hidden without a valid prompt");
-            if (guard.AttemptAsync(challenge, () => Task.FromResult(false)).GetAwaiter().GetResult().Success)
-                throw new InvalidOperationException("Incorrect password accepted");
-            WaitFor(hidden: true);
-            var result = guard.AttemptAsync(challenge, () => Task.FromResult(true));
-            var watch = Stopwatch.StartNew();
-            while (!result.IsCompleted && watch.Elapsed < TimeSpan.FromSeconds(5))
-            {
-                CFRunLoopRunInMode(Mode, 0.05, 0);
-                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            }
-            if (!result.IsCompleted || !result.GetAwaiter().GetResult().Success)
-                throw new InvalidOperationException("Correct password could not restore the test window");
-            WaitFor(hidden: false);
-            if (workspace.Hide(target.Instance with { LaunchTime = target.Instance.LaunchTime + 1 }))
-                throw new InvalidOperationException("Mismatched launch identity accepted");
-            guard.Configure(new LockSettings());
-            guard.Configure(settings);
-            WaitFor(hidden: true, guard);
-            settings.Paused = true;
-            guard.Configure(settings);
-            WaitFor(hidden: false);
-            if (guard.RevealFailed || guard.PendingCount != 0) throw new InvalidOperationException("Pause failed to close the request");
-            Console.WriteLine("PASS native AppKit window visibility, identity, password and pause");
-        }
-        finally
-        {
-            File.WriteAllText(Path.Combine(root, "finished"), "");
-            if (!app.WaitForExit(5000)) app.Kill();
-        }
+        var path = await TestLaunch(null);
+        await TestLaunch(path);
     }
 }

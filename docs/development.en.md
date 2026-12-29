@@ -52,7 +52,9 @@ dotnet run --project tests/DesktopTests -c Release -- build/screens
 dotnet run --project tests/DesktopTests -c Release --no-build -- --native-window
 ```
 
-Desktop tests use temporary settings and save screenshots to `build/screens`. The Mac suite checks directory identity and permission recovery in a disposable folder under the current home directory. The native window test uses a dedicated AppKit program to exercise hiding, password verification and pausing.
+Desktop tests use temporary settings and save screenshots to `build/screens`. The Mac suite checks directory identity and permission recovery in a disposable folder under the current home directory.
+
+The native window test requires a logged-in graphical session. It launches a disposable AppKit app, creates a temporary configuration and tries incorrect and correct passwords in the actual AppLock prompt. It checks a rule added to a running app, a relaunch with that rule in place and a pause. At each step it compares what AppLock detects with the visibility reported by the test window itself.
 
 ## Packaging
 
