@@ -10,7 +10,7 @@ internal interface IMacWorkspace
 {
     IReadOnlyList<RunningApp> Snapshot();
     bool Hide(AppInstance id);
-    bool Reveal(AppInstance id);
+    Task<bool> RevealAsync(AppInstance id);
 }
 
 /// <summary>AppKit operates on the main run loop. Never cache borrowed Objective-C references across ticks.</summary>
@@ -74,7 +74,20 @@ internal sealed class MacWorkspace : IMacWorkspace
     }
 
     public bool Hide(AppInstance id) => SetVisible(id, false);
-    public bool Reveal(AppInstance id) => SetVisible(id, true);
+    public async Task<bool> RevealAsync(AppInstance id)
+    {
+        if (SetVisible(id, true)) return true;
+        // Like hide(), unhide() may complete on the following run-loop turn.
+        // Recheck the same instance without issuing more activation requests.
+        for (var i = 0; i < 10; i++)
+        {
+            await Task.Delay(50);
+            var current = Snapshot().FirstOrDefault(app => app.Instance == id);
+            if (current == null) return false;
+            if (!current.Hidden) return true;
+        }
+        return false;
+    }
 
     private static bool SetVisible(AppInstance id, bool visible)
     {

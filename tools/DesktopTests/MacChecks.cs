@@ -77,11 +77,13 @@ internal static class MacChecks
         workspace.Apps = [new RunningApp(other, "Café", true, false, FinishedLaunching: false)];
         guard.Configure(settings);
         check(!guard.HideFailed && guard.PendingCount == 0, "a newly launching app is retried without a spurious error or prompt");
-        workspace.CanHide = true;
+        workspace.Apps = [new RunningApp(other, "Café", false, true)];
         guard.Tick();
-        check(!guard.HideFailed && guard.PendingCount == 1, "retry hides an app as soon as it can accept window events");
+        check(!guard.HideFailed && guard.PendingCount == 1, "late hide confirmation opens the pending prompt");
         guard.Cancel(requests[^1].RequestId);
-        workspace.CanHide = false;
+        guard.Tick();
+        check(guard.PendingCount == 0, "an already hidden window cannot open another prompt");
+        workspace.Apps = [new RunningApp(other, "Café", true, false, FinishedLaunching: false)];
         guard.Configure(settings);
         clock.Now = clock.Now.AddSeconds(3);
         guard.Tick();
@@ -162,7 +164,8 @@ internal static class MacChecks
     {
         check(new MacWorkspace().Snapshot().All(a => a.Instance.Pid != Environment.ProcessId), "AppKit enumerates regular apps without targeting the agent");
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        string test = Path.Combine(home, "AppLock-Disposable-" + Guid.NewGuid().ToString("N"));
+        string container = Path.Combine(home, "AppLock-Disposable-" + Guid.NewGuid().ToString("N"));
+        string test = Path.Combine(container, "Protected");
         var testDir = Directory.CreateDirectory(test);
         var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute;
         testDir.UnixFileMode = mode;
@@ -180,8 +183,10 @@ internal static class MacChecks
             var recovered = new MacFolders(new ConfigManager(), home, path => new DarwinDirectory(path));
             recovered.Relock(all: true);
             check(!recovered.HasProblems && recovered.List().Folders.Single().Locked, "Darwin reopens mode 000 with a fresh manager");
-            var moved = test + "-moved";
-            Directory.Move(test, moved);
+            // Some volumes prohibit renaming mode 000 directories. Replace the
+            // accessible parent to simulate a different volume at the same path.
+            var moved = container + "-moved";
+            Directory.Move(container, moved);
             try
             {
                 Directory.CreateDirectory(test);
@@ -196,7 +201,8 @@ internal static class MacChecks
                     File.SetUnixFileMode(test, mode);
                     Directory.Delete(test);
                 }
-                Directory.Move(moved, test);
+                if (Directory.Exists(container)) Directory.Delete(container);
+                Directory.Move(moved, container);
             }
             recovered.Unlock(test);
             check(File.GetUnixFileMode(test) == mode, "Darwin recovery reopens the locked folder and restores the mode");
@@ -213,6 +219,7 @@ internal static class MacChecks
             if (new DirectoryInfo(link).LinkTarget != null) Directory.Delete(link);
             File.Delete(proof);
             Directory.Delete(test);
+            Directory.Delete(container);
         }
     }
 
@@ -230,7 +237,7 @@ internal sealed class Workspace : IMacWorkspace
     public bool CanHide = true, CanReveal = true;
     public IReadOnlyList<RunningApp> Snapshot() => Apps;
     public bool Hide(AppInstance id) { Hidden.Add(id); return CanHide; }
-    public bool Reveal(AppInstance id) { Revealed.Add(id); return CanReveal; }
+    public Task<bool> RevealAsync(AppInstance id) { Revealed.Add(id); return Task.FromResult(CanReveal); }
 }
 
 internal sealed class MockDirectory : IDirectoryHandle

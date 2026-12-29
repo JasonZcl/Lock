@@ -37,6 +37,7 @@ internal sealed class MacClient(Action<Action> post, IMacWorkspace workspace, Fu
             _guard = new MacAppGuard(workspace, LogStore.Append, TimeProvider.System);
             _guard.Requested += RequestUnlock;
             _guard.Closed += CloseUnlock;
+            _guard.RevealError += UpdateHealth;
             _poll.Tick += (_, _) => PollApplications();
             OnConnected(new HelloData { HasPassword = _config.HasPassword });
             ConfigureMonitor(_config.GetSettings());
@@ -229,6 +230,7 @@ internal sealed class MacClient(Action<Action> post, IMacWorkspace workspace, Fu
         _poll.Stop();
         if (IsConnected)
         {
+            _guard.RevealError -= UpdateHealth;
             _folders.Changed -= OnFoldersChanged;
             FoldersChanged -= UpdateHealth;
             _config.RevokeClientTokens(ClientId);

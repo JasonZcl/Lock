@@ -17,12 +17,13 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
         public readonly string Name = name;
         public string Rule = rule;
         public int Remaining = max;
+        public bool Revealing;
     }
 
     private readonly Dictionary<AppInstance, Challenge> _pending = [];
     private readonly HashSet<AppInstance> _approved = [];
     private readonly HashSet<AppInstance> _hideErrors = [];
-    private readonly Dictionary<AppInstance, DateTimeOffset> _launching = [];
+    private readonly Dictionary<AppInstance, DateTimeOffset> _hideRequests = [];
     private readonly Dictionary<string, DateTimeOffset> _lastUnlock = new(StringComparer.OrdinalIgnoreCase);
     private LockSettings _settings = new();
     private readonly Dictionary<string, LockedApp> _paths = new(StringComparer.OrdinalIgnoreCase);
@@ -32,6 +33,7 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
     public int PendingCount => _pending.Count;
     public bool HideFailed => _hideErrors.Count > 0;
     public bool RevealFailed { get; private set; }
+    public event Action? RevealError;
     public bool Monitoring => _paths.Count + _names.Count > 0;
 
     public void Configure(LockSettings settings)
@@ -61,13 +63,26 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
             }
             // An authenticated settings change releases only windows that we
             // hid for a pending prompt. Explicitly cancelled windows stay hidden.
-            try { if (!workspace.Reveal(pending.Instance)) RevealFailed = true; }
-            catch (Exception) { RevealFailed = true; }
+            if (!pending.Revealing) _ = ReleaseAsync(pending.Instance);
             Finish(pending, LogEvents.SettingsChanged);
         }
         _hideErrors.RemoveWhere(instance => Match(instance) == null);
-        foreach (var id in _launching.Keys.Where(id => Match(id) == null).ToArray()) _launching.Remove(id);
+        foreach (var id in _hideRequests.Keys.Where(id => Match(id) == null).ToArray())
+        {
+            _hideRequests.Remove(id);
+            if (!_pending.ContainsKey(id) && workspace.Snapshot().Any(app => app.Instance == id && app.Hidden))
+                _ = ReleaseAsync(id);
+        }
         if (Monitoring) Tick();
+    }
+
+    private async Task ReleaseAsync(AppInstance id)
+    {
+        try { if (await workspace.RevealAsync(id)) return; }
+        catch (Exception) { /* Notify the user below. */ }
+        if (Match(id) != null) return;
+        RevealFailed = true;
+        RevealError?.Invoke();
     }
 
     private LockedApp? Match(AppInstance app)
@@ -83,39 +98,44 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
         var running = apps.Select(a => a.Instance).ToHashSet();
         _approved.IntersectWith(running);
         _hideErrors.IntersectWith(running);
-        foreach (var id in _launching.Keys.Where(id => !running.Contains(id)).ToArray()) _launching.Remove(id);
+        foreach (var id in _hideRequests.Keys.Where(id => !running.Contains(id)).ToArray()) _hideRequests.Remove(id);
         foreach (var challenge in _pending.Values.ToArray())
             if (!running.Contains(challenge.Instance)) Finish(challenge, LogEvents.Cancelled);
 
         foreach (var app in apps)
         {
             var id = app.Instance;
-            if (app.Hidden) { _hideErrors.Remove(id); _launching.Remove(id); continue; }
             if (_approved.Contains(id) || Match(id) is not { } rule) continue;
-            if (!_pending.ContainsKey(id) && _settings.UnlockGraceSeconds > 0
-                && _lastUnlock.TryGetValue(rule.Key, out var last)
-                && (clock.GetUtcNow() - last).TotalSeconds < _settings.UnlockGraceSeconds)
+            if (_pending.GetValueOrDefault(id)?.Revealing == true) continue;
+            // AppKit may report false from hide() while the operation is still
+            // in flight. Only claim a hidden window after our own request.
+            if (app.Hidden)
             {
-                _approved.Add(id);
-                Log(LogEvents.GracePass, id, app.Name);
-                continue;
+                _hideErrors.Remove(id);
+                if (!_hideRequests.Remove(id)) continue;
             }
-            if (!workspace.Hide(id))
+            else
             {
-                // Launch Services may advertise the app before it can receive
-                // window events. Keep trying on every tick, but bound the wait
-                // for applications which never send didFinishLaunching.
-                if (!app.FinishedLaunching)
+                if (!_pending.ContainsKey(id) && _settings.UnlockGraceSeconds > 0
+                    && _lastUnlock.TryGetValue(rule.Key, out var last)
+                    && (clock.GetUtcNow() - last).TotalSeconds < _settings.UnlockGraceSeconds)
+                {
+                    _hideRequests.Remove(id);
+                    _approved.Add(id);
+                    Log(LogEvents.GracePass, id, app.Name);
+                    continue;
+                }
+                if (!workspace.Hide(id))
                 {
                     var now = clock.GetUtcNow();
-                    _launching.TryAdd(id, now);
-                    if (now - _launching[id] < TimeSpan.FromSeconds(2)) continue;
+                    _hideRequests.TryAdd(id, now);
+                    if (now - _hideRequests[id] >= TimeSpan.FromSeconds(app.FinishedLaunching ? 0.5 : 2)
+                        && _hideErrors.Add(id)) Log(LogEvents.HideFailed, id, app.Name);
+                    continue;
                 }
-                if (_hideErrors.Add(id)) Log(LogEvents.HideFailed, id, app.Name);
-                continue;
+                _hideRequests.Remove(id);
+                _hideErrors.Remove(id);
             }
-            _launching.Remove(id);
-            _hideErrors.Remove(id);
             if (_pending.ContainsKey(id)) continue;
             var pending = new Challenge(id, app.Name, rule.Key, _settings.MaxAttempts);
             _pending.Add(id, pending);
@@ -145,7 +165,14 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
             }
             return new UnlockResultData { Remaining = challenge.Remaining };
         }
-        if (!workspace.Reveal(id)) throw new IOException("MacRevealError");
+        challenge.Revealing = true;
+        try
+        {
+            if (!await workspace.RevealAsync(id)) throw new IOException("MacRevealError");
+        }
+        finally { challenge.Revealing = false; }
+        if (_pending.GetValueOrDefault(id) != challenge) return new UnlockResultData();
+        _hideRequests.Remove(id);
         _approved.Add(id);
         _lastUnlock[challenge.Rule] = clock.GetUtcNow();
         _pending.Remove(id);
@@ -156,12 +183,14 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
     public void Cancel(string requestId)
     {
         if (_pending.Values.FirstOrDefault(p => p.Id == requestId) is not { } challenge) return;
+        _hideRequests.Remove(challenge.Instance);
         _pending.Remove(challenge.Instance);
         Log(LogEvents.Cancelled, challenge.Instance, challenge.Name);
     }
 
     private void Finish(Challenge challenge, string reason)
     {
+        _hideRequests.Remove(challenge.Instance);
         _pending.Remove(challenge.Instance);
         Closed?.Invoke(new UnlockClosedEvent { RequestId = challenge.Id, Reason = reason });
     }

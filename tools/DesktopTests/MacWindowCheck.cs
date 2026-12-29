@@ -72,7 +72,14 @@ internal static class MacWindowCheck
             if (guard.AttemptAsync(challenge, () => Task.FromResult(false)).GetAwaiter().GetResult().Success)
                 throw new InvalidOperationException("Incorrect password accepted");
             WaitFor(hidden: true);
-            if (!guard.AttemptAsync(challenge, () => Task.FromResult(true)).GetAwaiter().GetResult().Success)
+            var result = guard.AttemptAsync(challenge, () => Task.FromResult(true));
+            var watch = Stopwatch.StartNew();
+            while (!result.IsCompleted && watch.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                CFRunLoopRunInMode(Mode, 0.05, 0);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            }
+            if (!result.IsCompleted || !result.GetAwaiter().GetResult().Success)
                 throw new InvalidOperationException("Correct password could not restore the test window");
             WaitFor(hidden: false);
             if (workspace.Hide(target.Instance with { LaunchTime = target.Instance.LaunchTime + 1 }))
