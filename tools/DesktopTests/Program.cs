@@ -17,6 +17,7 @@ Environment.SetEnvironmentVariable("APPLOCK_DATA", root);
 if (args is ["--native-window"])
 {
     if (!OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException("This check requires macOS");
+    Lock.Program.BuildAvaloniaApp().SetupWithoutStarting();
     MacWindowCheck.Run(root);
     return;
 }

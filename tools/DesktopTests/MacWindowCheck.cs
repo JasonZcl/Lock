@@ -40,20 +40,22 @@ internal static class MacWindowCheck
         try
         {
             var workspace = new MacWorkspace();
-            RunningApp WaitFor(bool hidden)
+            RunningApp WaitFor(bool hidden, MacAppGuard? monitor = null)
             {
                 var sw = Stopwatch.StartNew();
+                RunningApp? instance = null;
                 while (sw.Elapsed < TimeSpan.FromSeconds(10))
                 {
                     if (app.HasExited) throw new InvalidOperationException($"Test window exited ({app.ExitCode})");
-                    CFRunLoopRunInMode(Mode, 0.05, 0);
-                    var instance = workspace.Snapshot().FirstOrDefault(x =>
+                    CFRunLoopRunInMode(Mode, monitor == null ? 0.05 : 0.25, 0);
+                    monitor?.Tick();
+                    instance = workspace.Snapshot().FirstOrDefault(x =>
                         x.Instance.Path == bundle || x.Instance.Path == "/private" + bundle);
                     if (instance?.Hidden == hidden) return instance;
                 }
                 var diagnostic = Path.Combine(root, "diagnostic");
                 var reason = File.Exists(diagnostic) ? File.ReadAllText(diagnostic) : "No window created";
-                throw new TimeoutException($"AppKit did not report the expected window state (hidden={hidden}): {reason}");
+                throw new TimeoutException($"Expected hidden={hidden}, ready={instance?.FinishedLaunching}, hideFailed={monitor?.HideFailed}. {reason}");
             }
 
             var target = WaitFor(hidden: false);
@@ -65,8 +67,8 @@ internal static class MacWindowCheck
                 ExeName = "WindowProbe.app", FullPath = target.Instance.Path
             }] };
             guard.Configure(settings);
-            if (challenge == null || guard.HideFailed) throw new InvalidOperationException("AppKit could not hide the test window");
-            WaitFor(hidden: true);
+            WaitFor(hidden: true, guard);
+            if (challenge == null || guard.HideFailed) throw new InvalidOperationException("Window hidden without a valid prompt");
             if (guard.AttemptAsync(challenge, () => Task.FromResult(false)).GetAwaiter().GetResult().Success)
                 throw new InvalidOperationException("Incorrect password accepted");
             WaitFor(hidden: true);
@@ -77,7 +79,7 @@ internal static class MacWindowCheck
                 throw new InvalidOperationException("Mismatched launch identity accepted");
             guard.Configure(new LockSettings());
             guard.Configure(settings);
-            WaitFor(hidden: true);
+            WaitFor(hidden: true, guard);
             settings.Paused = true;
             guard.Configure(settings);
             WaitFor(hidden: false);

@@ -22,6 +22,7 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
     private readonly Dictionary<AppInstance, Challenge> _pending = [];
     private readonly HashSet<AppInstance> _approved = [];
     private readonly HashSet<AppInstance> _hideErrors = [];
+    private readonly Dictionary<AppInstance, DateTimeOffset> _launching = [];
     private readonly Dictionary<string, DateTimeOffset> _lastUnlock = new(StringComparer.OrdinalIgnoreCase);
     private LockSettings _settings = new();
     private readonly Dictionary<string, LockedApp> _paths = new(StringComparer.OrdinalIgnoreCase);
@@ -65,6 +66,7 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
             Finish(pending, LogEvents.SettingsChanged);
         }
         _hideErrors.RemoveWhere(instance => Match(instance) == null);
+        foreach (var id in _launching.Keys.Where(id => Match(id) == null).ToArray()) _launching.Remove(id);
         if (Monitoring) Tick();
     }
 
@@ -81,13 +83,14 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
         var running = apps.Select(a => a.Instance).ToHashSet();
         _approved.IntersectWith(running);
         _hideErrors.IntersectWith(running);
+        foreach (var id in _launching.Keys.Where(id => !running.Contains(id)).ToArray()) _launching.Remove(id);
         foreach (var challenge in _pending.Values.ToArray())
             if (!running.Contains(challenge.Instance)) Finish(challenge, LogEvents.Cancelled);
 
         foreach (var app in apps)
         {
             var id = app.Instance;
-            if (app.Hidden) { _hideErrors.Remove(id); continue; }
+            if (app.Hidden) { _hideErrors.Remove(id); _launching.Remove(id); continue; }
             if (_approved.Contains(id) || Match(id) is not { } rule) continue;
             if (!_pending.ContainsKey(id) && _settings.UnlockGraceSeconds > 0
                 && _lastUnlock.TryGetValue(rule.Key, out var last)
@@ -99,9 +102,19 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
             }
             if (!workspace.Hide(id))
             {
+                // Launch Services may advertise the app before it can receive
+                // window events. Keep trying on every tick, but bound the wait
+                // for applications which never send didFinishLaunching.
+                if (!app.FinishedLaunching)
+                {
+                    var now = clock.GetUtcNow();
+                    _launching.TryAdd(id, now);
+                    if (now - _launching[id] < TimeSpan.FromSeconds(2)) continue;
+                }
                 if (_hideErrors.Add(id)) Log(LogEvents.HideFailed, id, app.Name);
                 continue;
             }
+            _launching.Remove(id);
             _hideErrors.Remove(id);
             if (_pending.ContainsKey(id)) continue;
             var pending = new Challenge(id, app.Name, rule.Key, _settings.MaxAttempts);

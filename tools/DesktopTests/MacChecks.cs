@@ -74,7 +74,17 @@ internal static class MacChecks
         check(guard.RevealFailed && guard.PendingCount == 0, "a failed reveal during a settings change is reported without leaving a stale prompt");
         rule.Enabled = workspace.CanReveal = true;
         workspace.CanHide = false;
+        workspace.Apps = [new RunningApp(other, "Café", true, false, FinishedLaunching: false)];
         guard.Configure(settings);
+        check(!guard.HideFailed && guard.PendingCount == 0, "a newly launching app is retried without a spurious error or prompt");
+        workspace.CanHide = true;
+        guard.Tick();
+        check(!guard.HideFailed && guard.PendingCount == 1, "retry hides an app as soon as it can accept window events");
+        guard.Cancel(requests[^1].RequestId);
+        workspace.CanHide = false;
+        guard.Configure(settings);
+        clock.Now = clock.Now.AddSeconds(3);
+        guard.Tick();
         guard.Tick();
         check(guard.HideFailed && guard.PendingCount == 0 && log.Count(x => x.Event == LogEvents.HideFailed) == 1,
             "failed hide is reported once without a false success prompt");
@@ -170,6 +180,24 @@ internal static class MacChecks
             var recovered = new MacFolders(new ConfigManager(), home, path => new DarwinDirectory(path));
             recovered.Relock(all: true);
             check(!recovered.HasProblems && recovered.List().Folders.Single().Locked, "Darwin reopens mode 000 with a fresh manager");
+            var moved = test + "-moved";
+            Directory.Move(test, moved);
+            try
+            {
+                Directory.CreateDirectory(test);
+                File.SetUnixFileMode(test, 0);
+                check(Refuses(() => recovered.Unlock(test, remove: true)) && File.GetUnixFileMode(test) == 0
+                    && ConfigStore.Load().Folders.Count == 1, "Darwin refuses a substituted directory and retains the original journal");
+            }
+            finally
+            {
+                if (Directory.Exists(test))
+                {
+                    File.SetUnixFileMode(test, mode);
+                    Directory.Delete(test);
+                }
+                Directory.Move(moved, test);
+            }
             recovered.Unlock(test);
             check(File.GetUnixFileMode(test) == mode, "Darwin recovery reopens the locked folder and restores the mode");
             recovered.Relock(all: true);

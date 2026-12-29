@@ -4,7 +4,7 @@ using System.Runtime.Versioning;
 namespace Lock.Platforms.Mac;
 
 internal readonly record struct AppInstance(int Pid, long LaunchTime, string Path);
-internal sealed record RunningApp(AppInstance Instance, string Name, bool Active, bool Hidden);
+internal sealed record RunningApp(AppInstance Instance, string Name, bool Active, bool Hidden, bool FinishedLaunching = true);
 
 internal interface IMacWorkspace
 {
@@ -52,7 +52,8 @@ internal sealed class MacWorkspace : IMacWorkspace
             var app = SendArg(apps, Sel("objectAtIndex:"), i);
             if (Identify(app) is not { } instance) continue;
             var name = Text(Get(app, "localizedName")) ?? Path.GetFileNameWithoutExtension(instance.Path);
-            result.Add(new RunningApp(instance, name, Flag(app, Sel("isActive")), Flag(app, Sel("isHidden"))));
+            result.Add(new RunningApp(instance, name, Flag(app, Sel("isActive")), Flag(app, Sel("isHidden")),
+                Flag(app, Sel("isFinishedLaunching"))));
         }
         return result;
     }
