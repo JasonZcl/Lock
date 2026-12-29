@@ -1,16 +1,16 @@
+using System.Text;
 using System.Text.Json;
 using Lock.Core.Models;
 
 namespace Lock.Core.Services;
 
-/// <summary>
-/// 解锁日志：每行一条 JSON（JSONL），超过大小后滚动为 .1 备份。
-/// </summary>
+/// <summary>Rolling JSONL history. Each index retains byte ranges only, never user data or an open file.</summary>
 public static class LogStore
 {
-    private const long MaxBytes = 5 * 1024 * 1024;
+    private const int MaxBytes = 5 * 1024 * 1024;
     private static readonly object Sync = new();
-    private static readonly JsonSerializerOptions LineOptions = new() { WriteIndented = false };
+    private static readonly LogIndex Current = new(ConfigStore.LogPath);
+    private static readonly LogIndex Previous = new(ConfigStore.LogPath + ".1");
 
     public static void Append(LogEntry entry)
     {
@@ -20,57 +20,122 @@ public static class LogStore
             {
                 ConfigStore.EnsureDataDirectory();
                 using var guard = OperatingSystem.IsWindows() ? PathGuard.Pin(ConfigStore.DataDirectory) : null;
-
-                var fi = new FileInfo(ConfigStore.LogPath);
-                if (fi.Exists && fi.Length > MaxBytes)
-                    File.Move(ConfigStore.LogPath, ConfigStore.LogPath + ".1", overwrite: true);
-
-                ConfigStore.AppendLog(ConfigStore.LogPath, JsonSerializer.Serialize(entry, LineOptions) + Environment.NewLine);
+                var file = new FileInfo(ConfigStore.LogPath);
+                if (file.Exists && file.Length > MaxBytes)
+                {
+                    File.Move(file.FullName, file.FullName + ".1", overwrite: true);
+                    Current.Reset();
+                    Previous.Reset();
+                    file.Refresh();
+                }
+                var indexed = Current.Matches(file);
+                var line = JsonSerializer.Serialize(entry) + Environment.NewLine;
+                ConfigStore.AppendLog(file.FullName, line);
+                if (indexed) Current.RecordAppend(file, Encoding.UTF8.GetByteCount(line));
             }
-            catch
+            catch (Exception)
             {
-                // 日志失败不能影响主流程
+                // Logging failures must not interrupt a permission change or an unlock.
             }
         }
     }
 
-    /// <summary>按时间倒序分页读取：跳过最新的 offset 条，取 count 条。返回条目与总数。</summary>
     public static (List<LogEntry> Entries, int Total) ReadPage(int offset, int count)
     {
         lock (Sync)
         {
-            var lines = new List<string>();
-            try
-            {
-                if (File.Exists(ConfigStore.LogPath + ".1"))
-                    lines.AddRange(File.ReadAllLines(ConfigStore.LogPath + ".1"));
-                if (File.Exists(ConfigStore.LogPath))
-                    lines.AddRange(File.ReadAllLines(ConfigStore.LogPath));
-            }
-            catch
-            {
-                return ([], 0);
-            }
-
-            lines.RemoveAll(string.IsNullOrWhiteSpace);
-
-            var result = new List<LogEntry>(Math.Min(count, lines.Count));
-            for (var i = lines.Count - 1 - offset; i >= 0 && result.Count < count; i--)
-            {
-                try
-                {
-                    var e = JsonSerializer.Deserialize<LogEntry>(lines[i], LineOptions);
-                    if (e != null) result.Add(e);
-                }
-                catch
-                {
-                    // 跳过损坏行
-                }
-            }
-            return (result, lines.Count);
+            var entries = new List<LogEntry>();
+            offset = Math.Max(0, offset);
+            Current.Read(offset, count, entries);
+            Previous.Read(Math.Max(0, offset - Current.Count), count, entries);
+            return (entries, Current.Count + Previous.Count);
         }
     }
 
-    /// <summary>读取最近 count 条记录，最新的在前。</summary>
     public static List<LogEntry> ReadLast(int count) => ReadPage(0, count).Entries;
+
+    private sealed class LogIndex(string path)
+    {
+        private readonly List<(int Start, int Length)> _rows = [];
+        private DateTime _modified;
+        private int _length = -1;
+        private bool _endsInNewline;
+
+        internal int Count => _rows.Count;
+        internal bool Matches(FileInfo file) => file.Exists && file.Length == _length && file.LastWriteTimeUtc == _modified;
+
+        internal void Reset()
+        {
+            _rows.Clear();
+            _length = -1;
+        }
+
+        internal void RecordAppend(FileInfo file, int bytes)
+        {
+            file.Refresh();
+            if (!_endsInNewline || file.Length != _length + bytes) { Reset(); return; }
+            _rows.Add((_length, bytes - Environment.NewLine.Length));
+            _length += bytes;
+            _modified = file.LastWriteTimeUtc;
+        }
+
+        internal void Read(int offset, int count, List<LogEntry> result)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                // An intact file only exceeds the rotation threshold by its final record.
+                if (!file.Exists || file.Length > MaxBytes * 2 || file.LinkTarget != null) { Reset(); return; }
+                if (!Matches(file)) Index(file);
+                var take = Math.Min(count - result.Count, Count - offset);
+                if (take <= 0) return;
+                var last = Count - 1 - offset;
+                var first = last - take + 1;
+                var start = _rows[first].Start;
+                var end = _rows[last].Start + _rows[last].Length;
+                using var stream = file.OpenRead();
+                stream.Position = start;
+                var page = new byte[end - start];
+                stream.ReadExactly(page);
+                for (int i = last; i >= first; i--)
+                {
+                    var row = _rows[i];
+                    try
+                    {
+                        var entry = JsonSerializer.Deserialize<LogEntry>(page.AsSpan(row.Start - start, row.Length));
+                        if (entry != null) result.Add(entry);
+                    }
+                    catch (JsonException) { /* Ignore an incompatible historical record. */ }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Reset(); }
+        }
+
+        private void Index(FileInfo file)
+        {
+            Reset();
+            var bytes = new byte[(int)file.Length];
+            using (var stream = file.OpenRead()) stream.ReadExactly(bytes);
+            _modified = file.LastWriteTimeUtc;
+            _length = bytes.Length;
+            _endsInNewline = bytes.Length == 0 || bytes[^1] == '\n';
+            var start = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0;
+            while (start < bytes.Length)
+            {
+                var end = Array.IndexOf(bytes, (byte)'\n', start);
+                if (end < 0) end = bytes.Length;
+                var length = end - start;
+                // Validate structure without allocating strings for every record. Skip blank,
+                // broken or incomplete lines so they do not shift the following page.
+                try
+                {
+                    var reader = new Utf8JsonReader(bytes.AsSpan(start, length));
+                    if (reader.Read() && reader.TokenType == JsonTokenType.StartObject && reader.TrySkip() && !reader.Read())
+                        _rows.Add((start, length));
+                }
+                catch (JsonException) { }
+                start = end + 1;
+            }
+        }
+    }
 }
