@@ -8,4 +8,7 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="AppLock.SecurityTests" />
+    </ItemGroup>
 </Project>

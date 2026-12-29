@@ -7,6 +7,24 @@ namespace Lock.Core.Native;
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 internal static partial class ServiceIdentity
 {
+    // Service state and PID come from one SCM snapshot. Parsing sc.exe depends on
+    // the display language, and reading a second PID can race with a restart.
+    internal static (uint State, uint ProcessId) ReadStatus(string serviceName)
+    {
+        using var manager = OpenSCManagerW(null, null, 1);
+        if (manager.IsInvalid) throw new Win32Exception(Marshal.GetLastPInvokeError());
+        using var service = OpenServiceW(manager, serviceName, 4);
+        if (service.IsInvalid)
+        {
+            var code = Marshal.GetLastPInvokeError();
+            if (code == 1060) return (0, 0); // ERROR_SERVICE_DOES_NOT_EXIST
+            throw new Win32Exception(code);
+        }
+        if (!QueryServiceStatusEx(service, 0, out var status, (uint)Marshal.SizeOf<ServiceStatus>(), out _))
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        return (status.CurrentState, status.ProcessId);
+    }
+
     public static bool Matches(string serviceName, uint processId, string expectedPath, out string? error)
     {
         using var manager = OpenSCManagerW(null, null, 1);

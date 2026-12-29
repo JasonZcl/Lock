@@ -67,6 +67,7 @@ chinesesimplified.AutoStart=登录时自动启动托盘程序（推荐）
 chinesesimplified.LaunchNow=立即启动 {#AppName}
 chinesesimplified.NeedDotNet=未检测到 .NET 10 x64 运行时。%n%n请安装运行时后重新运行本安装程序。是否打开下载页面？
 chinesesimplified.Installing=正在注册后台服务…
+chinesesimplified.StopFailed=未能确认旧版服务已完全退出，未替换程序文件。请关闭应用锁并重试。
 chinesesimplified.UninstallRestoring=正在停止服务并恢复被锁文件夹的权限…
 chinesesimplified.KeepData=是否保留应用锁的密码、被锁程序列表和日志？%n%n选“是”保留（重新安装后可直接使用），选“否”彻底删除。
 chinesesimplified.InstallFailed=后台服务未能正确安装，保护可能尚未启用。请打开应用锁修复服务，并检查 %1。
@@ -77,6 +78,7 @@ english.AutoStart=Start tray app at logon (recommended)
 english.LaunchNow=Launch {#AppNameEn} now
 english.NeedDotNet=.NET 10 x64 Runtime was not found.%n%nInstall the runtime and run setup again. Open the download page?
 english.Installing=Registering background service…
+english.StopFailed=Setup could not confirm the previous service had exited. No application files were replaced. Close AppLock and try again.
 english.UninstallRestoring=Stopping service and restoring folder permissions…
 english.KeepData=Keep AppLock's password, locked-app list and logs?%n%nYes = keep (usable after reinstall), No = delete everything.
 english.InstallFailed=Service installation failed. Protection may be unavailable. Open AppLock to repair the service and check %1.
@@ -149,21 +151,7 @@ end;
 var
   ServiceInstallFailed: Boolean;
 
-// AppMutex prompts for a normal tray exit, including upgrades from 1.x.
-procedure StopExisting;
-var
-  ResultCode: Integer;
-begin
-  if not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\{#ServiceName}') then
-    Exit;
-  // 旧版本可能已加固权限（非 SYSTEM 停不了），先把权限设回可停止。安装程序是管理员、有 WRITE_DAC。
-  Exec(ExpandConstant('{sys}\sc.exe'),
-    'sdset {#ServiceName} D:(A;;CCDCLCSWRPWPDTLOCRRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRRCWDWOSD;;;BA)(A;;CCLCSWLOCRRC;;;AU)',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec(ExpandConstant('{sys}\sc.exe'), 'stop {#ServiceName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  // 等服务真正停下
-  Sleep(1500);
-end;
+#include "ServiceUpgrade.iss"
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
@@ -171,7 +159,13 @@ var
   ResultCode: Integer;
 begin
   if CurStep = ssInstall then
-    StopExisting;
+  begin
+    if not StopExisting then
+    begin
+      SuppressibleMsgBox(CustomMessage('StopFailed'), mbError, MB_OK, IDOK);
+      Abort;
+    end;
+  end;
   // 新文件已就位、服务已重新注册指向新目录后：只处理当前安装目录中的旧服务文件，保留用户的便携目录
   if CurStep = ssPostInstall then
   begin
@@ -184,6 +178,7 @@ begin
         mbError, MB_OK, IDOK);
       Exit;
     end;
+    ResumeAfterSetupFailure := False;
     // 旧版服务 exe 叫 AppLock.Service.exe，新版已改名 SysGuardSvc.exe，服务已重新指向新名，删掉旧的
     OldExe := ExpandConstant('{app}\{#OldServiceExe}');
     if FileExists(OldExe) then

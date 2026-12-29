@@ -77,6 +77,7 @@ async Task RejectAsync<TException>(Func<Task> action, string description) where 
 
 try
 {
+    MaintenanceChecks.Run(Check);
     Check(!ConfigStore.Load().HasPassword, "fresh isolated data is uninitialized");
     var manager = new ConfigManager();
     Reject<ArgumentException>(() => manager.Setup("1234"), "new short passwords rejected");

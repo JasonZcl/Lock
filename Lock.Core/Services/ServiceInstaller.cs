@@ -1,6 +1,8 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Principal;
 using System.Text;
+using Lock.Core.Native;
 
 namespace Lock.Core.Services;
 
@@ -35,15 +37,13 @@ public static class ServiceInstaller
 
     public enum ServiceState { NotInstalled, Stopped, Running, Other }
 
-    public static ServiceState QueryState()
+    public static ServiceState QueryState() => ServiceIdentity.ReadStatus(ServiceName).State switch
     {
-        var (code, output) = Run("sc.exe", $"query {ServiceName}");
-        if (code == 1060) return ServiceState.NotInstalled;
-        if (code != 0) return ServiceState.Other;
-        if (output.Contains("RUNNING")) return ServiceState.Running;
-        if (output.Contains("STOPPED")) return ServiceState.Stopped;
-        return ServiceState.Other;
-    }
+        0 => ServiceState.NotInstalled,
+        1 => ServiceState.Stopped,
+        4 => ServiceState.Running,
+        _ => ServiceState.Other,
+    };
 
     /// <summary>
     /// 安装服务并启动，同时注册托盘程序的登录自启任务。
@@ -57,16 +57,14 @@ public static class ServiceInstaller
 
         var quotedPath = $"\"\\\"{servicePath}\\\"\"";
 
-        if (QueryState() != ServiceState.NotInstalled)
+        var initial = StableState();
+        if (initial != ServiceState.NotInstalled)
         {
-            using var serviceProcess = CaptureServiceProcess();
-            // 已存在：不要 delete 再 create——只要有句柄没释放（服务管理器开着、刚 sc query 过），
-            // create 就会报 1072“已标记为删除”。用 config 原地更新路径即可。
-            // 若上一版加固过权限，先设回可停止，否则下面 stop 会被拒。
-            Run("sc.exe", $"sdset {ServiceName} {PermissiveSddl}");
-            Run("sc.exe", $"stop {ServiceName}");
-            WaitUntilStopped(serviceProcess);
-            Check(Run("sc.exe", $"config {ServiceName} binPath= {quotedPath} start= auto DisplayName= \"{ServiceDisplayName}\""));
+            // Reconfigure in place. A delete/create pair can leave a service marked
+            // for deletion while another program has its registration open.
+            WithStoppedService(initial, StopExisting,
+                () => Check(Run("sc.exe", $"config {ServiceName} binPath= {quotedPath} start= auto DisplayName= \"{ServiceDisplayName}\"")),
+                StartAndWait);
         }
         else
         {
@@ -76,7 +74,7 @@ public static class ServiceInstaller
         // 崩溃 / 被强杀后 5 秒自动重启（重要：deliberate 的 sc stop 不算失败不会触发，
         // 但用任务管理器“结束”SYSTEM 进程算崩溃，会被这条拉起来）
         Run("sc.exe", $"failure {ServiceName} reset= 0 actions= restart/5000/restart/5000/restart/5000");
-        Check(Run("sc.exe", $"start {ServiceName}"));
+        StartAndWait();
 
         // 启动成功后再加固权限：非 SYSTEM 无法停止 / 暂停
         Run("sc.exe", $"sdset {ServiceName} {HardenedSddl}");
@@ -92,19 +90,13 @@ public static class ServiceInstaller
     {
         if (!IsAdministrator()) throw new InvalidOperationException("需要管理员权限。");
 
-        if (QueryState() != ServiceState.NotInstalled)
+        var initial = StableState();
+        WithStoppedService(initial, StopExisting, () =>
         {
-            using var serviceProcess = CaptureServiceProcess();
-            // 加固后管理员也没有“停止”权，先把权限设回可停止（管理员保留了 WRITE_DAC 才能做到）
-            Run("sc.exe", $"sdset {ServiceName} {PermissiveSddl}");
-            Run("sc.exe", $"stop {ServiceName}");
-            // 等待服务真正停止，否则 delete 会标记为“已删除”但残留
-            WaitUntilStopped(serviceProcess);
-        }
-
-        // 服务已停，锁着的文件夹没人能解了——在这里把权限恢复回去，否则卸载后文件夹永久无法访问
-        RestoreAllFolders();
-        if (QueryState() != ServiceState.NotInstalled) Check(Run("sc.exe", $"delete {ServiceName}"));
+            RestoreAllFolders();
+            if (initial != ServiceState.NotInstalled) Check(Run("sc.exe", $"delete {ServiceName}"));
+        }, StartAndWait);
+        // Nothing below runs unless both folder recovery and service removal succeeded.
         Run("schtasks.exe", $"/Delete /TN \"{TaskName}\" /F");
         RemoveContextMenu();
 
@@ -116,6 +108,11 @@ public static class ServiceInstaller
     public static void RestoreAllFolders()
     {
         var config = ConfigStore.Load();
+        if (config.Folders.Count == 0) return;
+        FolderLocker.EnsurePrivileges();
+        // Fail before writing the first ACL if any protected directory is missing.
+        // Identity and child entries are verified on pinned handles during restore.
+        ValidateRecoveryPaths(config.Folders, Directory.Exists);
         var failures = new List<string>();
         var changed = false;
 
@@ -131,6 +128,7 @@ public static class ServiceInstaller
                 if (f.Locked || f.LockPending || FolderLocker.IsLockedOnDisk(f.Path)) FolderLocker.Restore(f);
                 f.Locked = false;
                 f.LockPending = false;
+                f.UnlockedAtUtc = null;
                 changed = true;
             }
             catch (Exception ex)
@@ -144,41 +142,95 @@ public static class ServiceInstaller
             ConfigStore.Save(config);
         }
         if (failures.Count > 0)
-            throw new InvalidOperationException("以下文件夹权限恢复失败，请手动在“属性 → 安全”里取得所有权：\n" + string.Join("\n", failures));
+            throw new InvalidOperationException("部分文件夹恢复失败，已保留记录。请检查目录和权限后重试：\n" + string.Join("\n", failures));
     }
 
-    private static Process? CaptureServiceProcess()
+    internal static void ValidateRecoveryPaths(IEnumerable<Models.LockedFolder> folders, Func<string, bool> exists)
     {
-        var (code, output) = Run("sc.exe", $"queryex {ServiceName}");
-        Check((code, output));
-        var match = System.Text.RegularExpressions.Regex.Match(output, @"\bPID\s*:\s*(\d+)");
-        if (!match.Success || !int.TryParse(match.Groups[1].Value, out var processId))
-            throw new InvalidOperationException("无法确认服务进程，已取消操作。");
-        if (processId == 0) return null;
-        var process = Process.GetProcessById(processId);
+        var missing = folders.Where(f => (f.Locked || f.LockPending) && !exists(f.Path)).Select(f => f.Path).ToArray();
+        if (missing.Length > 0)
+            throw new IOException("文件夹不存在或不可访问，已保留恢复记录。请先恢复原路径：\n" + string.Join("\n", missing));
+    }
+
+    internal static void WithStoppedService(ServiceState initial, Action stop, Action change, Action restart)
+    {
+        if (initial == ServiceState.Other) throw new InvalidOperationException("服务状态不稳定，已取消操作。");
+        if (initial != ServiceState.Running)
+        {
+            change();
+            return;
+        }
         try
         {
-            _ = process.SafeHandle;
-            return process;
+            stop();
+            change();
         }
-        catch
+        catch (Exception original)
         {
-            process.Dispose();
+            try { restart(); }
+            catch (Exception recovery)
+            {
+                throw new AggregateException("操作失败，且未能恢复原服务。请打开 AppLock 修复服务。", original, recovery);
+            }
             throw;
         }
     }
 
-    private static void WaitUntilStopped(Process? serviceProcess)
+    private static ServiceState StableState()
     {
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (DateTime.UtcNow < deadline)
+        var watch = Stopwatch.StartNew();
+        do
         {
-            if (QueryState() is ServiceState.Stopped or ServiceState.NotInstalled)
-            {
-                if (serviceProcess == null || serviceProcess.WaitForExit(250)) return;
-            }
-            Thread.Sleep(250);
+            var state = QueryState();
+            if (state != ServiceState.Other) return state;
+            Thread.Sleep(150);
+        } while (watch.Elapsed < TimeSpan.FromSeconds(30));
+        throw new TimeoutException("等待后台服务状态稳定超时，已取消操作。");
+    }
+
+    private static void StartAndWait()
+    {
+        var state = StableState();
+        if (state == ServiceState.Running) return;
+        if (state == ServiceState.NotInstalled) throw new InvalidOperationException("后台服务尚未安装。");
+        var result = Run("sc.exe", $"start {ServiceName}");
+        if (result.Code != 1056) Check(result); // ERROR_SERVICE_ALREADY_RUNNING
+        if (StableState() != ServiceState.Running)
+            throw new InvalidOperationException("后台服务启动后已停止，请检查 service.log。");
+    }
+
+    private static void StopExisting()
+    {
+        var (state, pid) = ServiceIdentity.ReadStatus(ServiceName);
+        if (state == 1) return;
+        if (state != 4 || pid == 0) throw new InvalidOperationException("后台服务状态已变更，请重试。");
+        const uint synchronize = 0x00100000;
+        using var process = NativeMethods.OpenProcess(synchronize, false, pid);
+        if (process.IsInvalid) throw new Win32Exception(System.Runtime.InteropServices.Marshal.GetLastPInvokeError());
+        if (ServiceIdentity.ReadStatus(ServiceName) != (state, pid))
+            throw new InvalidOperationException("后台服务已重启，请重试。");
+        var result = Run("sc.exe", $"stop {ServiceName}");
+        if (result.Code == 5)
+        {
+            // Some previous versions did not grant administrators STOP. Restore
+            // the actual previous policy even if the stop request fails.
+            var previous = Run("sc.exe", $"sdshow {ServiceName}");
+            Check(previous);
+            var dacl = previous.Output.Split('\n', StringSplitOptions.TrimEntries)
+                .FirstOrDefault(line => line.StartsWith("D:", StringComparison.Ordinal))
+                ?? throw new InvalidDataException("无法读取原服务权限，已取消操作。");
+            if (dacl.Contains('"')) throw new InvalidDataException("不支持此服务权限格式。");
+            Check(Run("sc.exe", $"sdset {ServiceName} {PermissiveSddl}"));
+            try { result = Run("sc.exe", $"stop {ServiceName}"); }
+            finally { Check(Run("sc.exe", $"sdset {ServiceName} \"{dacl}\"")); }
         }
+        if (result.Code != 1062) Check(result); // ERROR_SERVICE_NOT_ACTIVE
+        var watch = Stopwatch.StartNew();
+        do
+        {
+            if (QueryState() == ServiceState.Stopped && NativeMethods.HasExited(process)) return;
+            Thread.Sleep(150);
+        } while (watch.Elapsed < TimeSpan.FromSeconds(30));
         throw new TimeoutException("服务未能停止，已取消安装/卸载并保留数据。");
     }
 

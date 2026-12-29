@@ -12,6 +12,16 @@ public static partial class NativeMethods
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial SafeProcessHandle OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwProcessId);
 
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial uint WaitForSingleObject(SafeProcessHandle handle, uint milliseconds);
+
+    internal static bool HasExited(SafeProcessHandle process) => WaitForSingleObject(process, 0) switch
+    {
+        0 => true,
+        258 => false,
+        _ => throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError()),
+    };
+
     [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool QueryFullProcessImageNameW(SafeProcessHandle hProcess, uint dwFlags, [Out] char[] lpExeName, ref uint lpdwSize);
