@@ -2,6 +2,7 @@
 import hashlib
 import posixpath
 import re
+import struct
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -53,6 +54,55 @@ def check_links(files, errors):
                 errors.append(f"{name} has a missing or mis-cased link to {link}")
 
 
+def check_icons(files, errors):
+    """Keep the executable, installer, dock and tray resources in sync."""
+    assets = "src/Lock/Assets/"
+    required = {assets + name for name in ("applock.ico", "applock.png", "applock-tray.png")}
+    required.update({"installer/macOS/AppLock.icns", "tools/MakeIcon/applock-master.png"})
+    missing = sorted(name for name in required if name not in files or not (ROOT / name).is_file())
+    if missing:
+        errors.append("Missing icon resources: " + ", ".join(missing))
+        return
+
+    def check_png(data, size):
+        if (len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR"
+                or struct.unpack_from(">II", data, 16) != (size, size) or data[25] != 6
+                or data[-8:-4] != b"IEND"):
+            raise ValueError(f"expected an RGBA PNG of {size} x {size} pixels")
+
+    try:
+        ico = (ROOT / assets / "applock.ico").read_bytes()
+        sizes = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+        if struct.unpack_from("<HHH", ico) != (0, 1, len(sizes)):
+            raise ValueError("unexpected Windows icon header")
+        for i, size in enumerate(sizes):
+            w, h, length, offset = struct.unpack_from("<BB6xII", ico, 6 + 16 * i)
+            if (w or 256, h or 256) != (size, size) or offset + length > len(ico):
+                raise ValueError(f"invalid {size} px ICO entry")
+            frame = ico[offset:offset + length]
+            check_png(frame, size)
+            resource = {64: "applock-tray.png", 256: "applock.png"}.get(size)
+            if resource and frame != (ROOT / assets / resource).read_bytes():
+                raise ValueError(f"{resource} differs from the ICO")
+
+        mac = (ROOT / "installer/macOS/AppLock.icns").read_bytes()
+        if struct.unpack_from(">4sI", mac) != (b"icns", len(mac)):
+            raise ValueError("invalid macOS icon header")
+        expected = {b"icp4": 16, b"icp5": 32, b"icp6": 64, b"ic07": 128, b"ic08": 256,
+                    b"ic09": 512, b"ic10": 1024, b"ic11": 32, b"ic12": 64, b"ic13": 256, b"ic14": 512}
+        pos = 8
+        while pos < len(mac):
+            kind, length = struct.unpack_from(">4sI", mac, pos)
+            if kind not in expected or length < 8 or pos + length > len(mac):
+                raise ValueError(f"invalid or duplicate ICNS entry {kind!r}")
+            check_png(mac[pos + 8:pos + length], expected.pop(kind))
+            pos += length
+        if expected:
+            raise ValueError("missing macOS icon sizes")
+    except (ValueError, struct.error) as exc:
+        errors.append(f"Icon validation failed: {exc}")
+
+
 def check_packages(files, errors):
     for manifest in sorted(f for f in files if f.startswith("dist/") and f.endswith("-SHA256SUMS.txt")):
         version = PurePosixPath(manifest).name.removeprefix("AppLock-").removesuffix("-SHA256SUMS.txt")
@@ -86,10 +136,11 @@ def main():
     errors = [f"Tracked file matches a repository ignore rule: {f}" for f in sorted(ignored)]
     check_projects(files, errors)
     check_links(files, errors)
+    check_icons(files, errors)
     check_packages(files, errors)
     if errors:
         sys.exit("\n".join(errors))
-    print(f"PASS {len(files)} tracked files, project references, local documentation links and release checksums")
+    print(f"PASS {len(files)} tracked files, project references, documentation links, app icons and release checksums")
 
 
 if __name__ == "__main__":

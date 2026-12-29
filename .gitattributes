@@ -22,6 +22,7 @@
 
 # Do not apply text conversion to assets or distribution packages
 *.ico binary
+*.icns binary
 *.png binary
 *.exe binary
 *.zip binary

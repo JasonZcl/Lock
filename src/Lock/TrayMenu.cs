@@ -21,7 +21,7 @@ internal sealed class TrayMenu : IDisposable
         _lock.Click += (_, _) => lockPanel();
         _quit.Click += (_, _) => quit();
         var menu = new NativeMenu { _status, new NativeMenuItemSeparator(), _open, _lock, new NativeMenuItemSeparator(), _quit };
-        using var stream = AssetLoader.Open(new Uri("avares://AppLock/Assets/applock.png"));
+        using var stream = AssetLoader.Open(new Uri("avares://AppLock/Assets/applock-tray.png"));
         _tray = new TrayIcon { Icon = new WindowIcon(stream), Menu = menu, IsVisible = true };
         _tray.Clicked += (_, _) => open();
         TrayIcon.SetIcons(app, new TrayIcons { _tray });

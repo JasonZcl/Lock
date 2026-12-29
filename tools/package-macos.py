@@ -25,26 +25,6 @@ def run(*args):
     subprocess.run(args, cwd=ROOT, check=True)
 
 
-def icon(output):
-    # The repository ICO contains PNG frames. Reuse their original bytes in an ICNS container.
-    source = (ROOT / "src" / "Lock" / "Assets" / "applock.ico").read_bytes()
-    formats = {16: b"icp4", 32: b"icp5", 64: b"icp6", 128: b"ic07", 256: b"ic08"}
-    frames = []
-    for i in range(struct.unpack_from("<H", source, 4)[0]):
-        width, height, size, offset = struct.unpack_from("<BB6xII", source, 6 + 16 * i)
-        code = formats.get(width or 256)
-        if not code or width != height:
-            continue
-        data = source[offset:offset+size]
-        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise ValueError("ICO frame is not PNG")
-        frames.append(code + struct.pack(">I", size + 8) + data)
-    if not frames:
-        raise ValueError("No usable icon frames")
-    contents = b"".join(frames)
-    output.write_bytes(b"icns" + struct.pack(">I", len(contents) + 8) + contents)
-
-
 def native(path):
     return path.name in NATIVE or path.suffix == ".dylib"
 
@@ -198,7 +178,7 @@ def build(rid, dest, rcodesign, identity, notary_profile=None):
         info["CFBundleVersion"] = info["CFBundleShortVersionString"] = VERSION
         (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps(info))
         shutil.copytree(INSTALLER / "zh-Hans.lproj", resources / "zh-Hans.lproj")
-        icon(resources / "AppLock.icns")
+        shutil.copyfile(INSTALLER / "AppLock.icns", resources / "AppLock.icns")
         if os.name != "nt":
             for p in macos.iterdir():
                 if native(p):
