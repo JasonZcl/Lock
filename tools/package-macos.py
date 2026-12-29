@@ -1,6 +1,7 @@
 """Build self-contained AppLock bundles. Requires .NET 10+, Python 3.10+ and a signing tool."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path, PurePosixPath
 import plistlib
@@ -121,7 +122,21 @@ def sign(app, rcodesign, identity):
         run(tool, "sign", "--entitlements-xml-file", "installer/macOS/Entitlements.plist", app)
 
 
-def verify(archive, rid, check_pages=False):
+def notarize(app, archive, profile):
+    # A Keychain profile must be selected explicitly. No API keys or Apple ID
+    # credentials are read by this script or passed on the command line.
+    result = subprocess.run(
+        ["xcrun", "notarytool", "submit", archive, "--keychain-profile", profile,
+         "--wait", "--output-format", "json"], cwd=ROOT, check=True,
+        stdout=subprocess.PIPE, text=True)
+    report = json.loads(result.stdout)
+    if report.get("status") != "Accepted":
+        raise RuntimeError(f"Apple notarization was not accepted (submission {report.get('id', 'unknown')})")
+    run("xcrun", "stapler", "staple", app)
+    run("xcrun", "stapler", "validate", app)
+
+
+def verify(archive, rid, check_pages=False, require_notary=False):
     prefix = "AppLock.app/Contents/"
     with zipfile.ZipFile(archive) as z:
         info = plistlib.loads(z.read(prefix + "Info.plist"))
@@ -156,14 +171,18 @@ def verify(archive, rid, check_pages=False):
     if sys.platform == "darwin":
         with tempfile.TemporaryDirectory(prefix="applock-check-") as unpacked:
             run("ditto", "-x", "-k", archive, unpacked)
-            run("codesign", "--verify", "--strict", "--deep", "--verbose=2", Path(unpacked) / "AppLock.app")
+            extracted = Path(unpacked) / "AppLock.app"
+            run("codesign", "--verify", "--strict", "--deep", "--verbose=2", extracted)
+            if require_notary:
+                run("xcrun", "stapler", "validate", extracted)
+                run("spctl", "--assess", "--type", "execute", "--verbose=2", extracted)
 
 
 def package_name(rid):
     return f"AppLock-{VERSION}-{rid}.zip"
 
 
-def build(rid, dest, rcodesign, identity):
+def build(rid, dest, rcodesign, identity, notary_profile=None):
     dest.mkdir(parents=True, exist_ok=True)
     name = package_name(rid)
     with tempfile.TemporaryDirectory(prefix=".mac-package-", dir=dest) as tmp:
@@ -185,6 +204,10 @@ def build(rid, dest, rcodesign, identity):
                 if native(p):
                     p.chmod(0o755)
         sign(app, rcodesign, identity)
+        if notary_profile:
+            upload = root / "submission.zip"
+            run("ditto", "-c", "-k", "--keepParent", app, upload)
+            notarize(app, upload, notary_profile)
         # Set explicit UNIX mode bits even on Windows so Finder can start the app.
         temp = root / name
         with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as z:
@@ -194,7 +217,8 @@ def build(rid, dest, rcodesign, identity):
                     info.create_system = 3
                     info.external_attr = (stat.S_IFREG | (0o755 if native(path) else 0o644)) << 16
                     z.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
-        verify(temp, rid, check_pages=sys.platform != "darwin" or rcodesign is not None)
+        verify(temp, rid, check_pages=sys.platform != "darwin" or rcodesign is not None,
+               require_notary=bool(notary_profile))
         temp.replace(dest / name)
         print(f"Verified {dest / name}", flush=True)
 
@@ -206,11 +230,21 @@ if __name__ == "__main__":
     parser.add_argument("--verify-only", action="store_true", help="Check existing ZIPs in the output directory without rebuilding")
     parser.add_argument("--rcodesign", type=Path, help="Ad hoc signing tool for cross builds")
     parser.add_argument("--identity", default="-", help="Developer ID Application identity on macOS (default: ad hoc)")
+    parser.add_argument("--notary-profile", help="Submit to Apple using this existing notarytool Keychain profile and staple the result")
+    parser.add_argument("--require-notarization", action="store_true", help="Require a valid stapled ticket when verifying an existing ZIP on macOS")
     args = parser.parse_args()
+    if args.verify_only and (args.identity != "-" or args.notary_profile is not None or args.rcodesign):
+        parser.error("Verification cannot request signing or a notarization submission")
+    if args.require_notarization and (not args.verify_only or sys.platform != "darwin"):
+        parser.error("--require-notarization requires --verify-only on macOS")
+    if args.identity != "-" and (sys.platform != "darwin" or args.rcodesign or not args.identity.strip()):
+        parser.error("Use an existing signing identity with Apple codesign on macOS")
+    if args.notary_profile is not None and (not args.notary_profile.strip() or not args.identity.startswith("Developer ID Application: ")):
+        parser.error("--notary-profile requires a named Keychain profile and a Developer ID Application identity")
     for target in ([args.rid] if args.rid else CPUS):
         if args.verify_only:
             package = args.out.resolve() / package_name(target)
-            verify(package, target, check_pages=sys.platform != "darwin")
+            verify(package, target, check_pages=sys.platform != "darwin", require_notary=args.require_notarization)
             print(f"Verified {package}", flush=True)
         else:
-            build(target, args.out.resolve(), args.rcodesign.resolve() if args.rcodesign else None, args.identity)
+            build(target, args.out.resolve(), args.rcodesign.resolve() if args.rcodesign else None, args.identity, args.notary_profile)

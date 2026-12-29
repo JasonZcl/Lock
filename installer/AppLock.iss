@@ -51,6 +51,10 @@ UsePreviousAppDir=yes
 VersionInfoVersion={#AppVersion}
 VersionInfoDescription=AppLock Setup
 VersionInfoProductName={#AppNameEn}
+#ifdef PublisherSigning
+SignTool=AppLockPublisher
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"

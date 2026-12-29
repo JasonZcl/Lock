@@ -6,6 +6,8 @@
 param(
     [string]$Version,
     [switch]$SelfContained,
+    [string]$SigningThumbprint,
+    [string]$TimestampUrl,
     [string]$OutputDirectory = "$PSScriptRoot\dist"
 )
 
@@ -17,6 +19,12 @@ if (-not $Version) {
     $Version = $props.Project.PropertyGroup.Version
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw "无效版本号" }
+
+$signing = $PSBoundParameters.ContainsKey('SigningThumbprint') -or $PSBoundParameters.ContainsKey('TimestampUrl')
+if ($signing) {
+    . "$root\tools\WindowsSigning.ps1"
+    $signTool = Get-AppLockSigningTool $SigningThumbprint $TimestampUrl
+}
 
 # 找 ISCC.exe（winget 用户级安装 / 系统级安装 / PATH）
 $iscc = @(
@@ -31,7 +39,8 @@ if (-not $iscc) {
 
 Write-Host "==> 发布程序（版本 $Version）" -ForegroundColor Cyan
 $staging = [IO.Path]::GetFullPath((Join-Path $root "build\installer"))
-$source = Join-Path $staging ([Guid]::NewGuid().ToString("N"))
+$scratch = Join-Path $staging ([Guid]::NewGuid().ToString("N"))
+$source = Join-Path $scratch 'payload'
 $dist = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 New-Item -ItemType Directory -Path $source | Out-Null
 try {
@@ -40,13 +49,21 @@ try {
 
     Write-Host "==> 编译安装包" -ForegroundColor Cyan
     New-Item -ItemType Directory -Force -Path $dist | Out-Null
-    $defines = @("/DAppVersion=$Version", "/DSourceDir=$source", "/DOutputDir=$dist")
+    $defines = @("/DAppVersion=$Version", "/DSourceDir=$source", "/DOutputDir=$scratch")
     if ($SelfContained) { $defines += "/DSelfContained" }
+    if ($signing) {
+        Invoke-AppLockSigning $signTool $SigningThumbprint $TimestampUrl $source
+        $defines += '/DPublisherSigning'
+        $defines += ('/SAppLockPublisher=$q{0}$q sign /sha1 {1} /fd SHA256 /tr {2} /td SHA256 $f' -f $signTool,$SigningThumbprint,$TimestampUrl)
+    }
     & $iscc @defines "/Q" "$root\installer\AppLock.iss"
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup 编译失败" }
+    $candidate = Join-Path $scratch "AppLock-Setup-$Version.exe"
+    if ($signing) { Assert-AppLockSignature $candidate $SigningThumbprint }
+    Move-Item -LiteralPath $candidate -Destination (Join-Path $dist "AppLock-Setup-$Version.exe") -Force
 }
 finally {
-    $temp = Get-Item -LiteralPath $source -ErrorAction SilentlyContinue
+    $temp = Get-Item -LiteralPath $scratch -ErrorAction SilentlyContinue
     if ($temp -and $temp.Parent.FullName -eq $staging -and $temp.Name -match '^[0-9a-f]{32}$' -and !$temp.LinkType) {
         Remove-Item -LiteralPath $temp.FullName -Recurse -Force
     }
