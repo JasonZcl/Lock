@@ -2,7 +2,6 @@
     <PropertyGroup>
         <OutputType>Exe</OutputType>
         <AssemblyName>AppLock.SecurityTests</AssemblyName>
-        <UseWPF>true</UseWPF>
         <OutDir>$(MSBuildThisFileDirectory)bin\$(Configuration)\</OutDir>
     </PropertyGroup>
     <ItemGroup>

@@ -13,7 +13,6 @@ using Lock.Core.Native;
 using Lock.Core.Services;
 using Lock.Service;
 using Lock.Services;
-using System.Windows.Threading;
 
 if (args.Length == 4 && args[0] == "--scm-probe")
 {
@@ -25,14 +24,22 @@ if (args.Length == 4 && args[0] == "--scm-probe")
     return;
 }
 
+static ProcessStartInfo FixtureCommand(string arg)
+{
+    var info = new ProcessStartInfo(Environment.ProcessPath!)
+    {
+        UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+    };
+    if (Path.GetFileNameWithoutExtension(info.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        info.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
+    info.ArgumentList.Add(arg);
+    return info;
+}
+
 if (args.Contains("--child")) { Thread.Sleep(30000); return; }
 if (args.Contains("--launcher"))
 {
-    using var launched = Process.Start(new ProcessStartInfo(Environment.ProcessPath!)
-    {
-        ArgumentList = { "--child" }, UseShellExecute = false, CreateNoWindow = true,
-        RedirectStandardOutput = true, RedirectStandardError = true,
-    })!;
+    using var launched = Process.Start(FixtureCommand("--child"))!;
     Console.WriteLine(launched.Id);
     return;
 }
@@ -227,6 +234,15 @@ try
         Check(timerThread.Join(TimeSpan.FromSeconds(5)) && timerFailure == null, "concurrent relock timer finishes cleanly");
         Check(!LogStore.ReadPage(0, 500).Entries.Any(entry => entry.FullPath == missingFolder),
             "relock timer rechecks latest unlock time after waiting");
+        manager.UpdateFolders(list => { list[0].UnlockedAtUtc = DateTime.UtcNow.AddMinutes(-3); return (true, 0); });
+        relock.Invoke(timerFolders, null);
+        relock.Invoke(timerFolders, null);
+        Check(timerFolders.List().Folders.Single().Problem != null && timerFolders.Status(missingFolder).Folder!.Problem != null,
+            "failed relock is visible in folder list and Explorer status");
+        Check(LogStore.ReadPage(0, 500).Entries.Count(entry => entry.FullPath == missingFolder) == 1,
+            "repeated missing-folder relock does not flood activity");
+        Check(timerFolders.Remove(missingFolder, null) == null && timerFolders.List().Folders.Count == 0,
+            "unlocked, missing folder can be retired");
     }
     manager.UpdateFolders(list => { list.Clear(); return (true, 0); });
     timerSettings.FolderRelockMinutes = 37;
@@ -373,7 +389,7 @@ try
         try
         {
             using var positiveAgents = new AgentHubFixture(manager);
-            using var positiveClient = new ServiceClient(Dispatcher.CurrentDispatcher);
+            using var positiveClient = new ServiceClient(action => action());
             var positiveServer = positiveAgents.Server.RunAsync(positiveAgents.Cancellation.Token);
             positiveClient.Start();
             var connectDeadline = DateTime.UtcNow.AddSeconds(5);
@@ -382,6 +398,69 @@ try
             Check(positiveClient.Hello?.HasPassword == true && positiveClient.ConnectionError == null, "tray handshake publishes status and clears errors");
             Check((await positiveClient.LoginAsync("test1234")).Ok, "real tray ServiceClient logs in");
             Check((await positiveClient.GetSettingsAsync()).Ok, "real tray ServiceClient sends authenticated settings request");
+            var promptAgent = positiveAgents.Agents.Find(positiveClient.Hello!.SessionId);
+            Check(promptAgent?.CanPrompt == true, "long-lived tray client can display prompts");
+            using (var shell = new ServiceClient(action => action(), folderCommand: true))
+            {
+                shell.Start();
+                Check(await shell.WaitConnectedAsync(TimeSpan.FromSeconds(4)), "Explorer client connects concurrently");
+                Check(positiveAgents.Agents.All().Count(c => !c.CanPrompt) == 1, "Explorer client declines application prompts");
+                Check(positiveAgents.Agents.Find(positiveClient.Hello!.SessionId) == promptAgent,
+                    "opening Explorer does not steal application prompts from the tray");
+                Check((await shell.GetSettingsAsync()).Code == "unauthorized", "Explorer does not share a management login");
+                Check((await shell.FolderUnlockAsync("X:\\unused-test-path")).Code == "unauthorized",
+                    "expired manager session cannot be confused with a failed password attempt");
+            }
+            Check((await positiveClient.GetSettingsAsync()).Ok, "closing Explorer preserves the tray session");
+            using (var peer = new ServiceClient(action => action()))
+            {
+                peer.Start();
+                Check(await peer.WaitConnectedAsync(TimeSpan.FromSeconds(4)), "second session connects");
+                var invalidated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                positiveClient.CredentialsChanged += () => invalidated.TrySetResult();
+                Check((await peer.LoginAsync("test1234")).Ok, "second session signs in independently");
+                var change = await peer.ChangePasswordAsync("temp-new-test-password");
+                Check(change.Ok && change.Data != null && peer.Token == null, "changing credentials ends issuing session");
+                await invalidated.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Check(positiveClient.Token == null && !(await positiveClient.GetSettingsAsync()).Ok,
+                    "password change notifies and revokes other clients");
+                Check((await positiveClient.ChangePasswordAsync("stale-test")).Code == "unauthorized",
+                    "stale session cannot commit a second password change");
+                Check((await positiveClient.LoginAsync("temp-new-test-password")).Ok, "other session can sign in again");
+                var reset = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                positiveClient.CredentialsChanged += () => reset.TrySetResult();
+                Check((await peer.ResetPasswordAsync(change.Data!.RecoveryKey, "test1234")).Ok, "second client can perform recovery");
+                await reset.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Check(positiveClient.Token == null && (await positiveClient.LoginAsync("test1234")).Ok,
+                    "password recovery immediately revokes other clients");
+            }
+            // A disconnected client can leave a pipe in the Broken state. Exercise more
+            // than one pool's worth of churn, then require every slot to still accept.
+            for (var i = 0; i < 36; i++)
+            {
+                using var transient = new NamedPipeClientStream(".", Protocol.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                await transient.ConnectAsync(2500);
+                using var channel = new JsonLineChannel(transient, leaveOpen: true);
+                await channel.SendAsync(new JsonObject { ["id"] = 1, ["type"] = Protocol.Hello }, CancellationToken.None);
+                if (i % 2 == 0) await channel.ReadAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(3));
+            }
+            var peers = new List<NamedPipeClientStream>();
+            try
+            {
+                for (var i = 0; i < 15; i++)
+                {
+                    var slot = new NamedPipeClientStream(".", Protocol.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                    peers.Add(slot);
+                    await slot.ConnectAsync(3000);
+                    using var channel = new JsonLineChannel(slot, leaveOpen: true);
+                    await channel.SendAsync(new JsonObject { ["id"] = 1, ["type"] = Protocol.Hello }, CancellationToken.None);
+                    var hello = await channel.ReadAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(3));
+                    if (hello?["ok"]?.GetValue<bool>() != true) throw new IOException("Missing hello reply");
+                }
+                Check(peers.All(slot => slot.IsConnected) && (await positiveClient.GetSettingsAsync()).Ok,
+                    "all 16 slots still accept after 36 quick disconnects with replies in flight");
+            }
+            finally { foreach (var peer in peers) peer.Dispose(); }
             positiveAgents.Cancellation.Cancel();
             await RejectAsync<OperationCanceledException>(() => positiveServer, "positive pipe server stops cleanly");
             var disconnectDeadline = DateTime.UtcNow.AddSeconds(5);
@@ -409,14 +488,32 @@ try
     processSettings.LockedApps = [new LockedApp { ExeName = Path.GetFileName(Environment.ProcessPath!).ToLowerInvariant(), FullPath = Environment.ProcessPath! }];
     processSettings.UnlockGraceSeconds = 0;
     manager.SetSettings(processSettings);
+    var originalRule = processSettings.LockedApps[0];
+    var match = manager.MatchApplication(originalRule.ExeName, originalRule.FullPath);
+    Check(match.App != null && match.MaxAttempts == processSettings.MaxAttempts && match.UnlockGraceSeconds == 0,
+        "rule lookup returns one consistent rule and policy snapshot");
+    match.App!.Enabled = false;
+    Check(manager.MatchApplication(originalRule.ExeName, originalRule.FullPath).App?.Enabled == true,
+        "changing an app match cannot mutate active rules");
+    var different = manager.MatchApplication(originalRule.ExeName, Path.Combine(root, originalRule.ExeName));
+    Check(different.App == null && different.NameMatched, "full path mismatch keeps diagnostic context only");
+    Check(!manager.MatchApplication("unrelated.example.exe", null).NameMatched, "unrelated process has no match");
+    var nameRule = processSettings.Copy();
+    nameRule.LockedApps[0].MatchMode = MatchMode.ExeName;
+    manager.SetSettings(nameRule);
+    Check(manager.MatchApplication(originalRule.ExeName, Path.Combine(root, originalRule.ExeName)).App != null,
+        "file-name rule allows a different install location");
+    nameRule.Paused = true;
+    manager.SetSettings(nameRule);
+    Check(manager.MatchApplication(originalRule.ExeName, originalRule.FullPath).App == null,
+        "paused protection skips matching");
+    manager.SetSettings(processSettings);
     using (var engine = new LockEngine(manager, new AgentHub()))
     {
         var recent = (Dictionary<string, DateTime>)typeof(LockEngine).GetField("_lastUnlock", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(engine)!;
-        using var launcher = Process.Start(new ProcessStartInfo(Environment.ProcessPath!)
-        {
-            ArgumentList = { "--launcher" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
-        })!;
-        var childId = int.Parse((await launcher.StandardOutput.ReadLineAsync())!);
+        using var launcher = Process.Start(FixtureCommand("--launcher"))!;
+        var pidText = await launcher.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        if (!int.TryParse(pidText, out var childId)) throw new InvalidOperationException("Test launcher did not return a PID");
         await launcher.WaitForExitAsync();
         using var child = Process.GetProcessById(childId);
         try
@@ -469,10 +566,11 @@ sealed class AgentHubFixture : IDisposable
     private readonly FolderManager _folders;
     public CancellationTokenSource Cancellation { get; } = new(TimeSpan.FromSeconds(25));
     public PipeServer Server { get; }
+    public AgentHub Agents { get; } = new();
 
     public AgentHubFixture(ConfigManager manager)
     {
-        var agents = new AgentHub();
+        var agents = Agents;
         _engine = new LockEngine(manager, agents);
         _folders = new FolderManager(manager, agents);
         Server = new PipeServer(manager, agents, _engine, _folders);
