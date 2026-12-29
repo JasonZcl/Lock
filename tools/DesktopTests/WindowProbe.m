@@ -11,6 +11,16 @@ int main(void) {
         [window setTitle:@"AppLock window test"];
         [window center];
         [window makeKeyAndOrderFront:nil];
+        NSString *root = NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent;
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:90];
+        [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) {
+            NSRunningApplication *current = NSRunningApplication.currentApplication;
+            NSString *info = [NSString stringWithFormat:@"pid=%d policy=%ld launchDate=%@ hidden=%d visible=%d",
+                current.processIdentifier, (long)current.activationPolicy, current.launchDate, current.hidden, window.visible];
+            [info writeToFile:[root stringByAppendingPathComponent:@"diagnostic"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+            if ([NSFileManager.defaultManager fileExistsAtPath:[root stringByAppendingPathComponent:@"finished"]] ||
+                    deadline.timeIntervalSinceNow <= 0) [app terminate:nil];
+        }];
         [app run];
     }
     return 0;

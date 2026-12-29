@@ -34,7 +34,9 @@ internal static class MacWindowCheck
         })!;
         compiler.WaitForExit();
         if (compiler.ExitCode != 0) throw new InvalidOperationException("Could not compile the AppKit test window");
-        using var app = Process.Start(new ProcessStartInfo(binary) { UseShellExecute = false })!;
+        // Finder starts regular apps via Launch Services. Directly executing
+        // Contents/MacOS/... may leave NSRunningApplication.launchDate unset.
+        using var app = Process.Start(new ProcessStartInfo("/usr/bin/open") { ArgumentList = { "-n", "-W", bundle } })!;
         try
         {
             var workspace = new MacWorkspace();
@@ -45,10 +47,13 @@ internal static class MacWindowCheck
                 {
                     if (app.HasExited) throw new InvalidOperationException($"Test window exited ({app.ExitCode})");
                     CFRunLoopRunInMode(Mode, 0.05, 0);
-                    var instance = workspace.Snapshot().FirstOrDefault(x => x.Instance.Pid == app.Id);
+                    var instance = workspace.Snapshot().FirstOrDefault(x =>
+                        x.Instance.Path == bundle || x.Instance.Path == "/private" + bundle);
                     if (instance?.Hidden == hidden) return instance;
                 }
-                throw new TimeoutException($"AppKit did not report the expected window state (hidden={hidden})");
+                var diagnostic = Path.Combine(root, "diagnostic");
+                var reason = File.Exists(diagnostic) ? File.ReadAllText(diagnostic) : "No window created";
+                throw new TimeoutException($"AppKit did not report the expected window state (hidden={hidden}): {reason}");
             }
 
             var target = WaitFor(hidden: false);
@@ -81,8 +86,8 @@ internal static class MacWindowCheck
         }
         finally
         {
-            if (!app.HasExited) app.Kill();
-            app.WaitForExit(5000);
+            File.WriteAllText(Path.Combine(root, "finished"), "");
+            if (!app.WaitForExit(5000)) app.Kill();
         }
     }
 }
