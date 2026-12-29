@@ -4,6 +4,7 @@
         <TargetFramework>net10.0</TargetFramework>
         <RootNamespace>Lock.Core</RootNamespace>
         <AssemblyName>AppLock.Core</AssemblyName>
+        <Description>Shared AppLock settings, authentication, activity records and platform integration.</Description>
         <!-- LibraryImport 源生成器需要 -->
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>

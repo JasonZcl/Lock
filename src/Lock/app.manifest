@@ -5,7 +5,7 @@
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
         <!-- 托盘程序不需要管理员权限（拦截和 ACL 操作都在 SYSTEM 服务里）；
-             安装/卸载服务时才单独提权运行 AppLock.Service.exe。这样右键菜单和登录自启都不会弹 UAC。 -->
+             安装或卸载服务时单独提权运行 SysGuardSvc.exe，右键菜单和登录自启无需提权。 -->
         <requestedExecutionLevel level="asInvoker" uiAccess="false" />
       </requestedPrivileges>
     </security>

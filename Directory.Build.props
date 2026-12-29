@@ -4,6 +4,9 @@
         <Version>2.0.1</Version>
         <Product>AppLock</Product>
         <Company>ZhaoCongLin</Company>
+        <RepositoryType>git</RepositoryType>
+        <RepositoryUrl>https://github.com/JasonZcl/Lock</RepositoryUrl>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <TargetFramework>net10.0-windows</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>

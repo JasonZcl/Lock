@@ -1,0 +1,12 @@
+<Project>
+    <Import Project="../Directory.Build.props" />
+    <PropertyGroup>
+        <!-- Only copy native dependencies for the machine running the checks. -->
+        <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
+        <SelfContained>false</SelfContained>
+        <OutDir>$(MSBuildThisFileDirectory)../build/tests/$(MSBuildProjectName)/$(Configuration)/$(RuntimeIdentifier)/</OutDir>
+        <!-- Each test has a private output directory, so dotnet clean can
+             safely track copied runtime files outside the project folder. -->
+        <TrackFileWritesShareableOutsideOfProjectDirectory>true</TrackFileWritesShareableOutsideOfProjectDirectory>
+    </PropertyGroup>
+</Project>

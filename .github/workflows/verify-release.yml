@@ -29,7 +29,7 @@ jobs:
           dotnet build Lock.sln -c Release -warnaserror
           if ($LASTEXITCODE) { throw 'Build failed' }
           foreach ($suite in 'DesktopTests','SecurityTests') {
-            dotnet run --project "tools/$suite" -c Release 2>&1 | Tee-Object -FilePath "$suite.log"
+            dotnet run --project "tests/$suite" -c Release --no-build 2>&1 | Tee-Object -FilePath "$suite.log"
             if ($LASTEXITCODE) {
               Write-Host ('::error::' + ((Get-Content "$suite.log" -Tail 14) -join ' | '))
               throw "$suite failed"
@@ -95,8 +95,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = "${{ matrix.arch }}"
-          dotnet build tools/DesktopTests -c Release -warnaserror
-          dotnet run --project tools/DesktopTests -c Release --no-build 2>&1 | tee desktop.log || {
+          dotnet build tests/DesktopTests -c Release -warnaserror
+          dotnet run --project tests/DesktopTests -c Release --no-build 2>&1 | tee desktop.log || {
             echo "::error::$(tail -n 14 desktop.log | tr '\n' ' ')"
             exit 1
           }
@@ -106,7 +106,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dotnet run --project tools/DesktopTests -c Release --no-build -- --native-window 2>&1 | tee window.log || {
+          dotnet run --project tests/DesktopTests -c Release --no-build -- --native-window 2>&1 | tee window.log || {
             echo "::error::$(tail -n 14 window.log | tr '\n' ' ')"
             exit 1
           }

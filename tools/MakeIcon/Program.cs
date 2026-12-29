@@ -4,7 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 // The Windows installer uses the ICO, the desktop app uses its largest PNG frame.
-var output = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Lock", "Assets", "applock.ico"));
+var output = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "src", "Lock", "Assets", "applock.ico"));
 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 
 int[] sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];

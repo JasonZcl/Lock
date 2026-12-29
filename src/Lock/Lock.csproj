@@ -3,6 +3,7 @@
         <TargetFramework>net10.0</TargetFramework>
         <OutputType>WinExe</OutputType>
         <AssemblyName>AppLock</AssemblyName>
+        <Description>Desktop application for managing AppLock protection rules and activity on Windows and macOS.</Description>
         <RootNamespace>Lock</RootNamespace>
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <ApplicationIcon>Assets/applock.ico</ApplicationIcon>

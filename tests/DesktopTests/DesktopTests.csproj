@@ -3,12 +3,11 @@
         <TargetFramework>net10.0</TargetFramework>
         <OutputType>Exe</OutputType>
         <AssemblyName>AppLock.DesktopTests</AssemblyName>
-        <OutDir>$(MSBuildThisFileDirectory)bin/$(Configuration)/</OutDir>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="../../Lock/Lock.csproj"/>
+        <ProjectReference Include="../../src/Lock/Lock.csproj" />
         <None Update="WindowProbe.m" CopyToOutputDirectory="PreserveNewest" />
-        <EmbeddedResource Include="../../Lock/Views/*.axaml" LogicalName="Views.%(Filename)%(Extension)" />
+        <EmbeddedResource Include="../../src/Lock/Views/*.axaml" LogicalName="Views.%(Filename)%(Extension)" />
         <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaVersion)" />
     </ItemGroup>
 </Project>

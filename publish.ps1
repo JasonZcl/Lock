@@ -18,7 +18,7 @@ if (!$SelfContained -and (Test-Path -LiteralPath (Join-Path $target 'coreclr.dll
     throw "请选择一个不含自带运行时的输出目录 (-OutDir)。"
 }
 
-foreach ($project in @("Lock.Service\Lock.Service.csproj", "Lock\Lock.csproj")) {
+foreach ($project in @("src\Lock.Service\Lock.Service.csproj", "src\Lock\Lock.csproj")) {
     Write-Host "==> $project (win-x64)" -ForegroundColor Cyan
     & dotnet publish (Join-Path $PSScriptRoot $project) -c Release -r win-x64 --self-contained $contained `
         -o $target -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false @versionOptions

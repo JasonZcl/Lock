@@ -27,7 +27,7 @@ def run(*args):
 
 def icon(output):
     # The repository ICO contains PNG frames. Reuse their original bytes in an ICNS container.
-    source = (ROOT / "Lock" / "Assets" / "applock.ico").read_bytes()
+    source = (ROOT / "src" / "Lock" / "Assets" / "applock.ico").read_bytes()
     formats = {16: b"icp4", 32: b"icp5", 64: b"icp6", 128: b"ic07", 256: b"ic08"}
     frames = []
     for i in range(struct.unpack_from("<H", source, 4)[0]):
@@ -191,7 +191,7 @@ def build(rid, dest, rcodesign, identity, notary_profile=None):
         macos = app / "Contents" / "MacOS"
         resources = app / "Contents" / "Resources"
         resources.mkdir(parents=True)
-        run("dotnet", "publish", "Lock/Lock.csproj", "-c", "Release", "-r", rid, "--self-contained",
+        run("dotnet", "publish", "src/Lock/Lock.csproj", "-c", "Release", "-r", rid, "--self-contained",
             "true", "-p:PublishSingleFile=true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", macos)
         with (INSTALLER / "Info.plist").open("rb") as src:
             info = plistlib.load(src)

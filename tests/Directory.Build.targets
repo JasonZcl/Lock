@@ -1,0 +1,11 @@
+<Project>
+    <!-- Keep managed symbols and all runtime binaries. A Release test run does
+         not need duplicate copies of native NuGet debugging symbols. -->
+    <Target Name="SkipNativeTestSymbols" AfterTargets="ResolveReferences"
+            Condition="'$(Configuration)' == 'Release' and '$(KeepNativeTestSymbols)' != 'true'">
+        <ItemGroup>
+            <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                Condition="'%(ReferenceCopyLocalPaths.AssetType)' == 'native' and '%(ReferenceCopyLocalPaths.Extension)' == '.pdb'" />
+        </ItemGroup>
+    </Target>
+</Project>

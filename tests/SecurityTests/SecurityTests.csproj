@@ -2,10 +2,9 @@
     <PropertyGroup>
         <OutputType>Exe</OutputType>
         <AssemblyName>AppLock.SecurityTests</AssemblyName>
-        <OutDir>$(MSBuildThisFileDirectory)bin\$(Configuration)\</OutDir>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="..\..\Lock.Service\Lock.Service.csproj" />
-        <ProjectReference Include="..\..\Lock\Lock.csproj" />
+        <ProjectReference Include="../../src/Lock.Service/Lock.Service.csproj" />
+        <ProjectReference Include="../../src/Lock/Lock.csproj" />
     </ItemGroup>
 </Project>

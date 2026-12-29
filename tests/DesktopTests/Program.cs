@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Lock;
@@ -92,11 +93,23 @@ Dispatcher.UIThread.Post(async () =>
         if (!await main.SaveAsync(settings)) throw new Exception("Failed to save settings");
         await Task.Delay(2500); // let the transient save confirmation finish
         Capture(main, "Apps");
+        new Preferences(Appearance.Dark, Language.Chinese).Apply();
+        await Task.Delay(160);
+        Check(main.ActualThemeVariant == ThemeVariant.Dark && Preferences.Current.Chinese && main.Title == Strings.T("Title"),
+            "switching to dark appearance preserves the Chinese interface");
+        Capture(main, "AppsDarkZh");
+        new Preferences(Appearance.Light, Language.Chinese).Apply();
         await ui.Apps(main);
         await ui.Settings(main);
         main.ShowPage(Page.Apps);
         await Task.Delay(160);
         Capture(main, "AppsDark");
+        new Preferences(Appearance.Light, Language.English).Apply();
+        await Task.Delay(160);
+        Check(main.ActualThemeVariant == ThemeVariant.Light && !Preferences.Current.Chinese && main.Title == Strings.T("Title"),
+            "switching to light appearance preserves the English interface");
+        Capture(main, "AppsLightEn");
+        new Preferences(Appearance.Dark, Language.English).Apply();
         main.Width = 848;
         main.Height = 550;
         await Task.Delay(200);
