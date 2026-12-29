@@ -50,7 +50,8 @@ internal sealed class MacClient(Action<Action> post, IMacWorkspace workspace, Fu
         }
     }
 
-    private void UpdateHealth() => SetConnectionError(_workspaceProblem ?? (_folders.HasProblems ? "MacFolderError" : null));
+    private void UpdateHealth() => SetConnectionError(_workspaceProblem ?? (_folders.HasProblems ? "MacFolderError"
+        : _guard.RevealFailed ? "MacRevealError" : null));
 
     private void ConfigureMonitor(LockSettings settings)
     {

@@ -14,6 +14,12 @@ using Page = Lock.Views.Page;
 using var temp = new TestDirectory();
 var root = temp.Root;
 Environment.SetEnvironmentVariable("APPLOCK_DATA", root);
+if (args is ["--native-window"])
+{
+    if (!OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException("This check requires macOS");
+    MacWindowCheck.Run(root);
+    return;
+}
 var output = Path.GetFullPath(args.Length == 0 ? Path.Combine("build", "screens") : args[0]);
 Directory.CreateDirectory(output);
 

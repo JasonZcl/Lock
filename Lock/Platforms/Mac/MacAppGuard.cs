@@ -15,7 +15,7 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
         public readonly string Id = Guid.NewGuid().ToString("N");
         public readonly AppInstance Instance = instance;
         public readonly string Name = name;
-        public readonly string Rule = rule;
+        public string Rule = rule;
         public int Remaining = max;
     }
 
@@ -30,6 +30,7 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
     public event Action<UnlockClosedEvent>? Closed;
     public int PendingCount => _pending.Count;
     public bool HideFailed => _hideErrors.Count > 0;
+    public bool RevealFailed { get; private set; }
     public bool Monitoring => _paths.Count + _names.Count > 0;
 
     public void Configure(LockSettings settings)
@@ -44,10 +45,25 @@ internal sealed class MacAppGuard(IMacWorkspace workspace, Action<LogEntry> log,
                     _paths.TryAdd(rule.FullPath.Normalize(), rule);
                 else _names.TryAdd(rule.ExeName.Normalize(), rule);
             }
-        _lastUnlock.Clear();
+        var enabled = _paths.Values.Concat(_names.Values).Select(a => a.Key).ToHashSet();
+        foreach (var key in _lastUnlock.Keys.Where(key => !enabled.Contains(key)).ToArray()) _lastUnlock.Remove(key);
         _approved.RemoveWhere(instance => Match(instance) == null);
+        RevealFailed = false;
         foreach (var pending in _pending.Values.ToArray())
-            if (Match(pending.Instance)?.Key != pending.Rule) Finish(pending, LogEvents.Cancelled);
+        {
+            if (Match(pending.Instance) is { } replacement)
+            {
+                // Changing from a name to a path should not orphan the prompt
+                // while its window is hidden and the app is still protected.
+                pending.Rule = replacement.Key;
+                continue;
+            }
+            // An authenticated settings change releases only windows that we
+            // hid for a pending prompt. Explicitly cancelled windows stay hidden.
+            try { if (!workspace.Reveal(pending.Instance)) RevealFailed = true; }
+            catch (Exception) { RevealFailed = true; }
+            Finish(pending, LogEvents.SettingsChanged);
+        }
         _hideErrors.RemoveWhere(instance => Match(instance) == null);
         if (Monitoring) Tick();
     }

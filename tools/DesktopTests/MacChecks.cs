@@ -54,10 +54,25 @@ internal static class MacChecks
         workspace.Apps = [new RunningApp(other, "Café", true, false)];
         guard.Configure(settings);
         check(guard.PendingCount == 1, "file-name rule works across directories");
+        var requestId = requests[^1].RequestId;
+        rule.MatchMode = MatchMode.FullPath;
+        rule.FullPath = other.Path;
+        workspace.Apps = [new RunningApp(other, "Café", false, true)];
+        guard.Configure(settings);
+        check(guard.PendingCount == 1 && requests[^1].RequestId == requestId && workspace.Revealed.Count == 1,
+            "narrowing the rule preserves a pending hidden app and its original prompt");
         settings.Paused = true;
         guard.Configure(settings);
-        check(!guard.Monitoring && guard.PendingCount == 0, "paused protection retires pending requests and stops polling");
+        check(!guard.Monitoring && guard.PendingCount == 0 && workspace.Revealed.SequenceEqual([selected, other])
+            && closed[^1].Reason == LogEvents.SettingsChanged, "pause releases only pending windows, closes prompts and stops polling");
         settings.Paused = false;
+        workspace.Apps = [new RunningApp(other, "Café", true, false)];
+        guard.Configure(settings);
+        workspace.CanReveal = false;
+        rule.Enabled = false;
+        guard.Configure(settings);
+        check(guard.RevealFailed && guard.PendingCount == 0, "a failed reveal during a settings change is reported without leaving a stale prompt");
+        rule.Enabled = workspace.CanReveal = true;
         workspace.CanHide = false;
         guard.Configure(settings);
         guard.Tick();
@@ -68,6 +83,12 @@ internal static class MacChecks
         check(!guard.HideFailed && !guard.Monitoring, "removing last rule releases monitoring state");
     }
 
+    private static bool Refuses(Action operation)
+    {
+        try { operation(); return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return true; }
+    }
+
     internal static void Folders(Action<bool, string> check, string root)
     {
         string home = Path.Combine(root, "test-home");
@@ -75,11 +96,7 @@ internal static class MacChecks
         var dir = new MockDirectory();
         var manager = new ConfigManager();
         var folders = new MacFolders(manager, home, _ => dir);
-        bool Refuses(Action operation)
-        {
-            try { operation(); return false; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return true; }
-        }
+
         foreach (var rejected in new[] { home, Path.GetPathRoot(home)!, Path.Combine(home, "Library", "Settings"),
                  Path.Combine(home, "Documents"), Path.Combine(home, ".ssh", "data"), Path.Combine(home, "Example.app", "Contents") })
             check(!MacFolders.Allowed(rejected, home), $"reject protected location ({Path.GetFileName(rejected)})");
@@ -137,18 +154,36 @@ internal static class MacChecks
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string test = Path.Combine(home, "AppLock-Disposable-" + Guid.NewGuid().ToString("N"));
         var testDir = Directory.CreateDirectory(test);
-        var mode = testDir.UnixFileMode;
+        var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute;
+        testDir.UnixFileMode = mode;
+        var proof = Path.Combine(test, "文档.txt");
+        var link = test + "-link";
         try
         {
+            File.WriteAllText(proof, "AppLock temporary fixture");
             var folders = new MacFolders(new ConfigManager(), home, path => new DarwinDirectory(path));
+            Directory.CreateSymbolicLink(link, test);
+            check(Refuses(() => folders.Lock(link, add: true)) && File.GetUnixFileMode(test) == mode,
+                "Darwin refuses a symbolic link without changing its target");
             folders.Lock(test, add: true);
-            check(File.GetUnixFileMode(test) == 0, "Darwin permission change is effective");
-            folders.Unlock(test, remove: true);
+            check(File.GetUnixFileMode(test) == 0 && !File.Exists(proof), "Darwin prevents access to the contents");
+            var recovered = new MacFolders(new ConfigManager(), home, path => new DarwinDirectory(path));
+            recovered.Relock(all: true);
+            check(!recovered.HasProblems && recovered.List().Folders.Single().Locked, "Darwin reopens mode 000 with a fresh manager");
+            recovered.Unlock(test);
             check(File.GetUnixFileMode(test) == mode, "Darwin recovery reopens the locked folder and restores the mode");
+            recovered.Relock(all: true);
+            check(File.GetUnixFileMode(test) == 0, "Darwin locks an unlocked folder again at session end");
+            new MacFolders(new ConfigManager(), home, path => new DarwinDirectory(path)).Unlock(test, remove: true);
+            check(File.GetUnixFileMode(test) == mode && File.ReadAllText(proof) == "AppLock temporary fixture"
+                && ConfigStore.Load().Folders.Count == 0, "Darwin removal preserves data and the original permissions across restarts");
+            Console.WriteLine("PASS native AppKit and Darwin directory recovery");
         }
         finally
         {
             File.SetUnixFileMode(test, mode);
+            if (new DirectoryInfo(link).LinkTarget != null) Directory.Delete(link);
+            File.Delete(proof);
             Directory.Delete(test);
         }
     }
@@ -164,10 +199,10 @@ internal sealed class Workspace : IMacWorkspace
 {
     public List<RunningApp> Apps = [];
     public readonly List<AppInstance> Hidden = [], Revealed = [];
-    public bool CanHide = true;
+    public bool CanHide = true, CanReveal = true;
     public IReadOnlyList<RunningApp> Snapshot() => Apps;
     public bool Hide(AppInstance id) { Hidden.Add(id); return CanHide; }
-    public bool Reveal(AppInstance id) { Revealed.Add(id); return true; }
+    public bool Reveal(AppInstance id) { Revealed.Add(id); return CanReveal; }
 }
 
 internal sealed class MockDirectory : IDirectoryHandle
