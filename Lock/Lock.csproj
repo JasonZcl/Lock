@@ -1,27 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
     <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
         <OutputType>WinExe</OutputType>
-        <UseWPF>true</UseWPF>
-        <!-- 托盘图标使用 WinForms 的 NotifyIcon -->
-        <UseWindowsForms>true</UseWindowsForms>
         <AssemblyName>AppLock</AssemblyName>
         <RootNamespace>Lock</RootNamespace>
         <ApplicationManifest>app.manifest</ApplicationManifest>
-        <!-- 嵌入 exe 的图标：资源管理器、任务栏、右键菜单（注册表 Icon="AppLock.exe",0）都用它 -->
-        <ApplicationIcon>Assets\applock.ico</ApplicationIcon>
-        <!-- WFO0003：WinForms 分析器建议不要在 manifest 里配置 DPI，但本项目主体是 WPF，manifest 方式是正确的 -->
-        <NoWarn>$(NoWarn);WFO0003</NoWarn>
+        <ApplicationIcon>Assets/applock.ico</ApplicationIcon>
+        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     </PropertyGroup>
 
     <ItemGroup>
-        <!-- 移除 WinForms 的全局 using，避免与 WPF 的 Application/MessageBox 等类型冲突 -->
-        <Using Remove="System.Windows.Forms" />
-        <Using Remove="System.Drawing" />
+        <ProjectReference Include="../Lock.Core/Lock.Core.csproj" />
+        <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+        <AvaloniaResource Include="Assets/*.png" />
+        <InternalsVisibleTo Include="AppLock.DesktopTests" />
     </ItemGroup>
-
-    <ItemGroup>
-        <ProjectReference Include="..\Lock.Core\Lock.Core.csproj" />
-    </ItemGroup>
-
 </Project>

@@ -1,0 +1,52 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Lock.App" Name="AppLock">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="CanvasBrush" Color="#F6F8FC"/>
+                    <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="SideBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="HoverBrush" Color="#F0F3F8"/>
+                    <SolidColorBrush x:Key="LineBrush" Color="#DFE5EF"/>
+                    <SolidColorBrush x:Key="InkBrush" Color="#18243B"/>
+                    <SolidColorBrush x:Key="SecondaryBrush" Color="#596984"/>
+                    <SolidColorBrush x:Key="AccentInk" Color="#225DD8"/>
+                    <SolidColorBrush x:Key="AccentTint" Color="#EAF1FF"/>
+                    <SolidColorBrush x:Key="GoodInk" Color="#097757"/>
+                    <SolidColorBrush x:Key="GoodTint" Color="#E2F7EF"/>
+                    <SolidColorBrush x:Key="WarnInk" Color="#94530B"/>
+                    <SolidColorBrush x:Key="WarnTint" Color="#FFF2D9"/>
+                    <SolidColorBrush x:Key="ErrorInk" Color="#BE3449"/>
+                    <SolidColorBrush x:Key="ErrorTint" Color="#FFE9ED"/>
+                    <Color x:Key="SystemAccentColor">#2865E4</Color>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="CanvasBrush" Color="#111621"/>
+                    <SolidColorBrush x:Key="PanelBrush" Color="#1C2433"/>
+                    <SolidColorBrush x:Key="SideBrush" Color="#171D29"/>
+                    <SolidColorBrush x:Key="HoverBrush" Color="#273144"/>
+                    <SolidColorBrush x:Key="LineBrush" Color="#313D52"/>
+                    <SolidColorBrush x:Key="InkBrush" Color="#F0F4FC"/>
+                    <SolidColorBrush x:Key="SecondaryBrush" Color="#ACBBD2"/>
+                    <SolidColorBrush x:Key="AccentInk" Color="#91B7FF"/>
+                    <SolidColorBrush x:Key="AccentTint" Color="#223860"/>
+                    <SolidColorBrush x:Key="GoodInk" Color="#64D9AD"/>
+                    <SolidColorBrush x:Key="GoodTint" Color="#153D36"/>
+                    <SolidColorBrush x:Key="WarnInk" Color="#FFC571"/>
+                    <SolidColorBrush x:Key="WarnTint" Color="#473523"/>
+                    <SolidColorBrush x:Key="ErrorInk" Color="#FF95A3"/>
+                    <SolidColorBrush x:Key="ErrorTint" Color="#4A2936"/>
+                    <Color x:Key="SystemAccentColor">#82ADFF</Color>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
+            <x:Double x:Key="ControlContentThemeFontSize">14</x:Double>
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.Styles>
+        <FluentTheme/>
+        <StyleInclude Source="/Themes/Controls.axaml"/>
+    </Application.Styles>
+</Application>

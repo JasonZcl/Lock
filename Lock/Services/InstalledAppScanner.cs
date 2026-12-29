@@ -7,6 +7,7 @@ namespace Lock.Services;
 /// 枚举“控制面板 → 程序和功能”里的已安装程序，并尽量推断出每个程序的主 exe。
 /// 数据来源：注册表 Uninstall 项 + 开始菜单快捷方式。
 /// </summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public static class InstalledAppScanner
 {
     public sealed class InstalledApp
@@ -258,7 +259,14 @@ public static class InstalledAppScanner
         foreach (var root in roots.Where(r => !string.IsNullOrEmpty(r) && Directory.Exists(r)))
         {
             IEnumerable<string> links;
-            try { links = Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories); }
+            try
+            {
+                links = Directory.GetFiles(root, "*.lnk", new EnumerationOptions
+                {
+                    RecurseSubdirectories = true, IgnoreInaccessible = true,
+                    AttributesToSkip = FileAttributes.ReparsePoint, MaxRecursionDepth = 16,
+                });
+            }
             catch { continue; }
 
             foreach (var lnk in links)

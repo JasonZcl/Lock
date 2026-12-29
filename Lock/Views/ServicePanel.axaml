@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Lock.Views.ServicePanel">
+    <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="Label" Text="{DynamicResource L.Windows}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="Status" Classes="subtle" Grid.Column="1"/>
+        </Grid>
+        <TextBlock x:Name="Description" Classes="hint" Text="{DynamicResource L.ServiceHint}"/>
+        <SelectableTextBlock x:Name="PathLabel" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource SecondaryBrush}"/>
+        <TextBlock x:Name="Error" Classes="error" IsVisible="False"/>
+        <WrapPanel x:Name="Buttons">
+            <Button x:Name="Install" Classes="primary" Click="RunService" Content="{DynamicResource L.Install}" Margin="0,0,10,4"/>
+            <Button x:Name="Uninstall" Classes="danger" Click="RunService" Content="{DynamicResource L.Uninstall}" Margin="0,0,10,4"/>
+            <Button Classes="ghost" Click="RefreshClick" Content="{DynamicResource L.Refresh}" Margin="0,0,0,4"/>
+        </WrapPanel>
+    </StackPanel>
+</UserControl>

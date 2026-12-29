@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:Lock.Views" x:Class="Lock.Views.ActivityPage">
+    <UserControl.Styles>
+        <Style Selector="v|Symbol.event"><Setter Property="Foreground" Value="{DynamicResource AccentInk}"/></Style>
+        <Style Selector="v|Symbol.event.good"><Setter Property="Foreground" Value="{DynamicResource GoodInk}"/></Style>
+        <Style Selector="v|Symbol.event.failure"><Setter Property="Foreground" Value="{DynamicResource ErrorInk}"/></Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="18">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="22">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="title" Text="{DynamicResource L.Activity}"/>
+                <TextBlock Classes="hint" Text="{DynamicResource L.ActivityHint}"/>
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" x:Name="Reload" Click="Navigate" Tag="Refresh">
+                <StackPanel Orientation="Horizontal" Spacing="8"><v:Symbol Kind="Refresh" Width="17" Height="17"/><TextBlock Text="{DynamicResource L.Refresh}"/></StackPanel>
+            </Button>
+        </Grid>
+        <Border Grid.Row="1" Classes="panel">
+            <Grid RowDefinitions="Auto,*">
+                <Border Classes="divider" x:Name="Header" Background="{DynamicResource CanvasBrush}" Padding="19,12">
+                    <Grid ColumnDefinitions="1.3*,1.25*,1*,96,32" ColumnSpacing="12">
+                        <TextBlock Text="{DynamicResource L.Event}" Classes="caption"/>
+                        <TextBlock Grid.Column="1" Text="{DynamicResource L.Target}" Classes="caption"/>
+                        <TextBlock Grid.Column="2" Text="{DynamicResource L.User}" Classes="caption"/>
+                        <TextBlock Grid.Column="3" Text="{DynamicResource L.Time}" Classes="caption"/>
+                    </Grid>
+                </Border>
+                <ListBox x:Name="Rows" Grid.Row="1" Classes="rows">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="v:LogRow">
+                            <Border Classes="divider" Padding="19,10">
+                                <Grid ColumnDefinitions="1.3*,1.25*,1*,96,32" ColumnSpacing="12">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" ToolTip.Tip="{Binding Event}">
+                                        <v:Symbol Classes="event" Kind="{Binding Kind}" Classes.good="{Binding Success}" Classes.failure="{Binding Failure}" Width="17" Height="17"/>
+                                        <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Event}" FontWeight="Medium" FontSize="13"/>
+                                    </Grid>
+                                    <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Name}" FontSize="13" ToolTip.Tip="{Binding Entry.FullPath}"/>
+                                    <TextBlock Grid.Column="2" Classes="cell subtle" Text="{Binding User}" ToolTip.Tip="{Binding User}" FontSize="12"/>
+                                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="3">
+                                        <TextBlock FontSize="13" Text="{Binding Time}"/>
+                                        <TextBlock FontSize="12" Classes="subtle" Text="{Binding Date}"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="4" Classes="ghost" ToolTip.Tip="{DynamicResource L.Details}" AutomationProperties.Name="{DynamicResource L.Details}"
+                                            Click="Details" Padding="6" VerticalAlignment="Center">
+                                        <v:Symbol Kind="Right" Width="15" Height="15"/>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel x:Name="EmptyPanel" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="11" Margin="20">
+                    <Border Background="{DynamicResource AccentTint}" CornerRadius="20" Width="70" Height="70" Margin="0,0,0,6">
+                        <v:Symbol Kind="History" Foreground="{DynamicResource AccentInk}" Width="36" Height="36"/>
+                    </Border>
+                    <TextBlock Classes="heading" HorizontalAlignment="Center" Text="{DynamicResource L.EmptyActivity}"/>
+                    <TextBlock Classes="hint" TextAlignment="Center" Text="{DynamicResource L.EmptyActivityHint}" MaxWidth="380"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="9">
+                <TextBlock x:Name="Count" Classes="subtle" FontSize="12" Margin="0,0,6,0"/>
+                <TextBlock Text="{DynamicResource L.PageSize}" Classes="subtle" FontSize="12"/>
+                <ComboBox SelectedIndex="1" x:Name="SizeBox" SelectionChanged="Resize" MinWidth="75" AutomationProperties.Name="{DynamicResource L.PageSize}">
+                    <ComboBoxItem Content="20"/><ComboBoxItem Content="50"/><ComboBoxItem Content="100"/><ComboBoxItem Content="200"/>
+                </ComboBox>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                <Button x:Name="First" Content="{DynamicResource L.First}" Click="Navigate" Tag="First" Padding="10,6" FontSize="12"/>
+                <Button x:Name="Prev" ToolTip.Tip="{DynamicResource L.Previous}" AutomationProperties.Name="{DynamicResource L.Previous}" Click="Navigate" Tag="Prev" Padding="8,6"><v:Symbol Kind="Left" Width="15" Height="15"/></Button>
+                <TextBlock x:Name="PageLabel" Classes="subtle" FontSize="12" Margin="6,0"/>
+                <Button x:Name="Next" ToolTip.Tip="{DynamicResource L.Next}" AutomationProperties.Name="{DynamicResource L.Next}" Click="Navigate" Tag="Next" Padding="8,6"><v:Symbol Kind="Right" Width="15" Height="15"/></Button>
+                <Button x:Name="Last" Content="{DynamicResource L.Last}" Click="Navigate" Tag="Last" Padding="10,6" FontSize="12"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

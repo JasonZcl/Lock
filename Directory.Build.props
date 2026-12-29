@@ -1,15 +1,18 @@
 <Project>
     <PropertyGroup>
         <!-- 产品版本：exe 文件属性与安装包共用，发版时改这里 -->
-        <Version>1.0.3</Version>
-        <Product>应用锁</Product>
+        <Version>2.0.0</Version>
+        <Product>AppLock</Product>
         <Company>ZhaoCongLin</Company>
         <TargetFramework>net10.0-windows</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <LangVersion>latest</LangVersion>
-        <!-- 三个项目输出到同一目录，托盘程序才能找到同目录下的服务程序 -->
+        <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+        <AvaloniaVersion>12.2.2</AvaloniaVersion>
+        <!-- Windows 调试时服务和桌面端在同一目录。不同架构的发布构建相互隔离。 -->
         <OutDir>$(MSBuildThisFileDirectory)build\$(Configuration)\</OutDir>
+        <OutDir Condition="'$(RuntimeIdentifier)' != ''">$(MSBuildThisFileDirectory)build\$(Configuration)\$(RuntimeIdentifier)\</OutDir>
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     </PropertyGroup>
 </Project>

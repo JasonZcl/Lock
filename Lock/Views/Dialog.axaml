@@ -1,0 +1,21 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Lock.Views" x:Class="Lock.Views.Dialog"
+        Width="454" SizeToContent="Height" MaxHeight="610" CanResize="False" CanMaximize="False"
+        Title="{DynamicResource L.Title}">
+    <Grid Margin="26,24" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Border Background="{DynamicResource AccentTint}" Width="36" Height="36" CornerRadius="10">
+                <v:Symbol Kind="Shield" Foreground="{DynamicResource AccentInk}"/>
+            </Border>
+            <TextBlock x:Name="Heading" Grid.Column="1" Classes="heading" TextWrapping="Wrap"/>
+        </Grid>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock x:Name="Description" TextWrapping="Wrap" LineHeight="22" Foreground="{DynamicResource SecondaryBrush}"/>
+        </ScrollViewer>
+        <WrapPanel Grid.Row="2" HorizontalAlignment="Right">
+            <Button x:Name="CancelButton" Classes="ghost" IsCancel="True" Click="Choose" Tag="Cancel" Content="{DynamicResource L.Cancel}"/>
+            <Button x:Name="SecondaryButton" Margin="8,0,0,0" IsVisible="False" Click="Choose"/>
+            <Button x:Name="AcceptButton" Margin="8,0,0,0" Classes="primary" Click="Choose"/>
+        </WrapPanel>
+    </Grid>
+</Window>

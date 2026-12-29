@@ -7,6 +7,7 @@ namespace Lock.Services;
 /// <summary>
 /// 解析 .lnk 快捷方式的目标路径（IShellLinkW）。
 /// </summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public static class ShellLink
 {
     private const int MaxPath = 1024;

@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:Lock.Views" x:Class="Lock.Views.PreferenceControls">
+    <StackPanel Orientation="Horizontal" Spacing="8">
+        <ComboBox x:Name="ThemeBox" MinWidth="112" AutomationProperties.Name="{DynamicResource L.Theme}"
+                  ToolTip.Tip="{DynamicResource L.Theme}" SelectionChanged="SelectPreference">
+            <ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="7"><v:Symbol Kind="Monitor" Width="16" Height="16"/><TextBlock Text="{DynamicResource L.System}"/></StackPanel></ComboBoxItem>
+            <ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="7"><v:Symbol Kind="Sun" Width="16" Height="16"/><TextBlock Text="{DynamicResource L.Light}"/></StackPanel></ComboBoxItem>
+            <ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="7"><v:Symbol Kind="Moon" Width="16" Height="16"/><TextBlock Text="{DynamicResource L.Dark}"/></StackPanel></ComboBoxItem>
+        </ComboBox>
+        <ComboBox x:Name="LanguageBox" MinWidth="116" AutomationProperties.Name="{DynamicResource L.Language}"
+                  ToolTip.Tip="{DynamicResource L.Language}" SelectionChanged="SelectPreference">
+            <ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="7"><v:Symbol Kind="Globe" Width="16" Height="16"/><TextBlock Text="{DynamicResource L.System}"/></StackPanel></ComboBoxItem>
+            <ComboBoxItem Content="简体中文"/>
+            <ComboBoxItem Content="English"/>
+        </ComboBox>
+    </StackPanel>
+</UserControl>

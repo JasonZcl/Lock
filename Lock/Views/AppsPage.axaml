@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:Lock.Views" x:Class="Lock.Views.AppsPage">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="18">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="22">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="title" Text="{DynamicResource L.Apps}"/>
+                <TextBlock Classes="hint" Text="{DynamicResource L.AppsHint}" x:Name="Description"/>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="primary" VerticalAlignment="Center" Click="Add">
+                <StackPanel Orientation="Horizontal" Spacing="8"><v:Symbol Kind="Plus" Width="18" Height="18"/><TextBlock Text="{DynamicResource L.AddApp}"/></StackPanel>
+            </Button>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" x:Name="Tools">
+            <TextBox x:Name="Search" PlaceholderText="{DynamicResource L.SearchApp}" HorizontalAlignment="Stretch"
+                     TextChanged="SearchChanged" AutomationProperties.Name="{DynamicResource L.SearchApp}">
+                <TextBox.InnerLeftContent><v:Symbol Kind="Search" Margin="12,0,0,0" Classes="subtle" Width="17" Height="17"/></TextBox.InnerLeftContent>
+            </TextBox>
+            <ComboBox x:Name="Filter" Grid.Column="1" SelectionChanged="FilterChanged"
+                      MinWidth="112" AutomationProperties.Name="{DynamicResource L.Status}"/>
+            <Button x:Name="RemoveSelected" Grid.Column="2" IsEnabled="False" Click="RemoveMany">
+                <StackPanel Orientation="Horizontal" Spacing="7"><v:Symbol Kind="Trash" Width="16" Height="16"/><TextBlock Text="{DynamicResource L.RemoveSelected}"/></StackPanel>
+            </Button>
+        </Grid>
+        <Border Grid.Row="2" Classes="panel">
+            <Grid RowDefinitions="Auto,*">
+                <Border Classes="divider" Background="{DynamicResource CanvasBrush}" Padding="20,12" x:Name="TableHeader">
+                    <Grid ColumnDefinitions="*,132,86,38" ColumnSpacing="10">
+                        <TextBlock Text="{DynamicResource L.Applications}" Classes="caption"/>
+                        <TextBlock Grid.Column="1" Classes="caption" Text="{DynamicResource L.Match}" Margin="8,0,0,0"/>
+                        <TextBlock Grid.Column="2" Classes="caption" Text="{DynamicResource L.Status}" HorizontalAlignment="Center"/>
+                    </Grid>
+                </Border>
+                <ListBox Grid.Row="1" x:Name="Rows" Classes="rows" SelectionMode="Multiple" SelectionChanged="SelectRows">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="v:AppRow">
+                            <Border Classes="divider" Padding="20,14">
+                                <Grid ColumnDefinitions="*,132,86,38" ColumnSpacing="10">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" ToolTip.Tip="{Binding Path}">
+                                        <v:AppIcon FilePath="{Binding Model.FullPath}"/>
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding DisplayName}" Classes="cell" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Path}" Classes="cell subtle" FontSize="12"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                              SelectedIndex="{Binding Mode,Mode=OneWay}" SelectionChanged="ModeChanged"
+                                              ToolTip.Tip="{DynamicResource L.FileNameHint}" AutomationProperties.Name="{DynamicResource L.Match}">
+                                        <ComboBoxItem Content="{DynamicResource L.FullPath}" IsEnabled="{Binding HasPath}"/>
+                                        <ComboBoxItem Content="{DynamicResource L.FileName}"/>
+                                    </ComboBox>
+                                    <ToggleSwitch Grid.Column="2" MinWidth="0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  IsChecked="{Binding Model.Enabled,Mode=OneWay}" OnContent="" OffContent="" Click="Toggle"
+                                                  ToolTip.Tip="{Binding State}" AutomationProperties.Name="{Binding DisplayName}"/>
+                                    <Button Grid.Column="3" VerticalAlignment="Center" Classes="ghost remove" Click="RemoveOne"
+                                            ToolTip.Tip="{DynamicResource L.Remove}" AutomationProperties.Name="{DynamicResource L.Remove}">
+                                        <v:Symbol Kind="Trash" Width="17" Height="17"/>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel x:Name="EmptyPanel" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="11" Margin="20">
+                    <Grid Width="88" Height="80" Margin="0,0,0,6">
+                        <Border Background="{DynamicResource AccentTint}" CornerRadius="20" Width="70" Height="70" VerticalAlignment="Top">
+                            <v:Symbol x:Name="EmptyIcon" Kind="Apps" Foreground="{DynamicResource AccentInk}" Width="36" Height="36"/>
+                        </Border>
+                        <Border x:Name="EmptyLock" Background="#2865E4" BorderThickness="3" BorderBrush="{DynamicResource PanelBrush}"
+                                CornerRadius="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="36" Height="36">
+                            <v:Symbol Kind="Lock" Foreground="White" Width="16" Height="16"/>
+                        </Border>
+                    </Grid>
+                    <TextBlock x:Name="EmptyTitle" Classes="heading" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="EmptyHint" Classes="hint" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="380"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="1,-4,1,0">
+            <TextBlock x:Name="Count" Classes="subtle" FontSize="12"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                <v:Symbol Kind="Check" Width="15" Height="15" Foreground="{DynamicResource GoodInk}"/>
+                <TextBlock Classes="subtle" FontSize="12" Text="{DynamicResource L.AutoSave}"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

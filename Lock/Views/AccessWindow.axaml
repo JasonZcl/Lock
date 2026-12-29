@@ -1,0 +1,65 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Lock.Views" x:Class="Lock.Views.AccessWindow"
+        Title="{DynamicResource L.Title}" Width="456" SizeToContent="Height" MaxHeight="700"
+        CanResize="False" CanMaximize="False">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="30,24,30,28" Spacing="20">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                    <Image Source="/Assets/applock.png" Width="32" Height="32"/>
+                    <TextBlock Text="AppLock" FontWeight="Bold" FontSize="18"/>
+                </StackPanel>
+                <v:PreferenceControls Grid.Column="1" HorizontalAlignment="Right"/>
+            </Grid>
+            <StackPanel Spacing="7" Margin="0,7,0,0">
+                <TextBlock x:Name="Heading" Classes="title" FontSize="23" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="Description" Classes="hint"/>
+                <TextBlock x:Name="Target" Classes="hint" TextTrimming="CharacterEllipsis" MaxLines="3" IsVisible="False"/>
+            </StackPanel>
+            <StackPanel x:Name="Fields" Spacing="13">
+                <StackPanel x:Name="KeyGroup" Spacing="6" IsVisible="False">
+                    <TextBlock Text="{DynamicResource L.Key}" FontWeight="Medium"/>
+                    <TextBox x:Name="KeyBox" MaxLength="256" PlaceholderText="XXXXX-XXXXX-XXXXX-XXXXX" IsUndoEnabled="False"
+                             AutomationProperties.Name="{DynamicResource L.Key}" MinHeight="42"/>
+                </StackPanel>
+                <StackPanel x:Name="CurrentGroup" Spacing="6">
+                    <TextBlock x:Name="PasswordLabel" FontWeight="Medium"/>
+                    <TextBox x:Name="PasswordBox" Classes="secret" PlaceholderText="{DynamicResource L.EnterPassword}"
+                             AutomationProperties.Name="{DynamicResource L.Password}"/>
+                </StackPanel>
+                <StackPanel x:Name="NewGroup" Spacing="13" IsVisible="False">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{DynamicResource L.NewPassword}" FontWeight="Medium"/>
+                        <TextBox x:Name="NewBox" Classes="secret" PlaceholderText="{DynamicResource L.PasswordHint}"
+                                 AutomationProperties.Name="{DynamicResource L.NewPassword}"/>
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{DynamicResource L.ConfirmPassword}" FontWeight="Medium"/>
+                        <TextBox x:Name="ConfirmBox" Classes="secret" AutomationProperties.Name="{DynamicResource L.ConfirmPassword}"/>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+            <StackPanel x:Name="Recovery" IsVisible="False" Spacing="9">
+                <Border CornerRadius="10" Background="{DynamicResource AccentTint}" Padding="12,19">
+                    <SelectableTextBlock x:Name="RecoveryText" FontSize="19" FontWeight="SemiBold"
+                                         Foreground="{DynamicResource AccentInk}" HorizontalAlignment="Center"/>
+                </Border>
+                <Button Classes="link" HorizontalAlignment="Center" Click="CopyKey">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <v:Symbol Kind="Copy" Width="16" Height="16"/>
+                        <TextBlock x:Name="CopyLabel" Text="{DynamicResource L.Copy}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <TextBlock x:Name="ErrorText" Classes="error" IsVisible="False"/>
+            <StackPanel Spacing="8">
+                <Button x:Name="Submit" Classes="primary" IsDefault="True" HorizontalAlignment="Stretch" Height="44" Click="SubmitClicked"/>
+                <Grid ColumnDefinitions="Auto,*,Auto" x:Name="Secondary">
+                    <Button x:Name="ForgotButton" Classes="link" Content="{DynamicResource L.Forgot}" Click="ForgotClicked" Padding="0,6"/>
+                    <Button x:Name="CancelButton" Grid.Column="2" Classes="ghost" Padding="7,4" MinHeight="28" IsCancel="True"
+                            Content="{DynamicResource L.Cancel}" Click="CancelClicked"/>
+                </Grid>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

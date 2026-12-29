@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:Lock.Views" x:Class="Lock.Views.FoldersPage">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="18">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="22">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="title" Text="{DynamicResource L.Folders}"/>
+                <TextBlock Classes="hint" Text="{DynamicResource L.FoldersHint}" x:Name="Description"/>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="primary" VerticalAlignment="Center" Click="Add">
+                <StackPanel Orientation="Horizontal" Spacing="8"><v:Symbol Kind="Plus" Width="18" Height="18"/><TextBlock Text="{DynamicResource L.AddFolder}"/></StackPanel>
+            </Button>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" x:Name="Tools">
+            <TextBox x:Name="Search" PlaceholderText="{DynamicResource L.SearchFolder}" TextChanged="Filter"
+                     AutomationProperties.Name="{DynamicResource L.SearchFolder}">
+                <TextBox.InnerLeftContent><v:Symbol Kind="Search" Margin="12,0,0,0" Classes="subtle" Width="17" Height="17"/></TextBox.InnerLeftContent>
+            </TextBox>
+            <Button Grid.Column="1" Click="LockAll" x:Name="LockAllButton">
+                <StackPanel Orientation="Horizontal" Spacing="7"><v:Symbol Kind="Lock" Width="16" Height="16"/><TextBlock Text="{DynamicResource L.LockAll}"/></StackPanel>
+            </Button>
+            <Button Grid.Column="2" ToolTip.Tip="{DynamicResource L.Refresh}" AutomationProperties.Name="{DynamicResource L.Refresh}" Padding="10,6" Click="Reload"><v:Symbol Kind="Refresh"/></Button>
+        </Grid>
+        <Border Classes="panel" Grid.Row="2">
+            <Grid RowDefinitions="Auto,*">
+                <Border x:Name="TableHeader" Classes="divider" Background="{DynamicResource CanvasBrush}" Padding="20,12">
+                    <Grid ColumnDefinitions="*,142,96,38" ColumnSpacing="10">
+                        <TextBlock Classes="caption" Text="{DynamicResource L.Folder}"/>
+                        <TextBlock Grid.Column="1" Classes="caption" Text="{DynamicResource L.Status}"/>
+                    </Grid>
+                </Border>
+                <ListBox Grid.Row="1" x:Name="Rows" Classes="rows" SelectionMode="Multiple" SelectionChanged="Selected">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="v:FolderRow">
+                            <Border Classes="divider" Padding="20,14">
+                                <Grid ColumnDefinitions="*,142,96,38" ColumnSpacing="10" RowDefinitions="Auto,Auto">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" ToolTip.Tip="{Binding Info.Path}">
+                                        <Border Background="{DynamicResource AccentTint}" Width="38" Height="38" CornerRadius="10">
+                                            <v:Symbol Kind="Folder" Foreground="{DynamicResource AccentInk}" Width="21" Height="21"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                            <TextBlock Text="{Binding Info.DisplayName}" Classes="cell" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Info.Path}" Classes="cell subtle" FontSize="12"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HealthyLock}">
+                                            <v:Symbol Kind="Lock" Width="15" Height="15" Foreground="{DynamicResource GoodInk}"/>
+                                            <TextBlock Text="{DynamicResource L.Locked}" FontSize="13" Foreground="{DynamicResource GoodInk}"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding Open}">
+                                            <v:Symbol Kind="Unlock" Width="15" Height="15" Foreground="{DynamicResource WarnInk}"/>
+                                            <TextBlock Text="{DynamicResource L.Unlocked}" FontSize="13" Foreground="{DynamicResource WarnInk}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{DynamicResource L.Attention}" Classes="error" IsVisible="{Binding HasProblem}"/>
+                                        <TextBlock Text="{Binding Relock}" IsVisible="{Binding Open}" FontSize="12" Classes="cell subtle"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Center" Content="{Binding Action}" Click="Toggle"/>
+                                    <Button Grid.Column="3" Classes="ghost remove" VerticalAlignment="Center" Click="RemoveOne"
+                                            ToolTip.Tip="{DynamicResource L.Remove}" AutomationProperties.Name="{DynamicResource L.Remove}">
+                                        <v:Symbol Kind="Trash" Width="17" Height="17"/>
+                                    </Button>
+                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Classes="error" Margin="50,7,0,0" Text="{Binding Problem}" IsVisible="{Binding HasProblem}"/>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel x:Name="EmptyPanel" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="11" Margin="20">
+                    <Border Background="{DynamicResource AccentTint}" CornerRadius="20" Width="70" Height="70" Margin="0,0,0,6">
+                        <v:Symbol x:Name="EmptyIcon" Kind="Folder" Foreground="{DynamicResource AccentInk}" Width="36" Height="36"/>
+                    </Border>
+                    <TextBlock x:Name="EmptyTitle" Classes="heading" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="EmptyHint" Classes="hint" TextAlignment="Center" HorizontalAlignment="Center" MaxWidth="380"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="Count" Classes="subtle" FontSize="12"/>
+            <StackPanel x:Name="SelectionTools" Grid.Column="1" IsVisible="False" Orientation="Horizontal" Spacing="8">
+                <Button Click="SelectedAction" Tag="Lock" Content="{DynamicResource L.Lock}"/>
+                <Button Click="SelectedAction" Tag="Unlock" Content="{DynamicResource L.Unlock}"/>
+                <Button Click="SelectedAction" Tag="Remove" Classes="danger" Content="{DynamicResource L.RemoveSelected}"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

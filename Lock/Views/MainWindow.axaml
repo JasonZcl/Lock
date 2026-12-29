@@ -1,0 +1,95 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Lock.Views" x:Class="Lock.Views.MainWindow"
+        Width="1060" Height="702" MinWidth="848" MinHeight="540" WindowStartupLocation="CenterScreen"
+        Title="{DynamicResource L.Title}" Background="{DynamicResource CanvasBrush}">
+    <Grid ColumnDefinitions="208,*" x:Name="Shell">
+        <Border Background="{DynamicResource SideBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+            <Grid Margin="15,26,15,18" RowDefinitions="Auto,*,Auto">
+                <StackPanel Margin="12,0,0,0" Orientation="Horizontal" Spacing="11">
+                    <Image Width="36" Height="36" Source="/Assets/applock.png"/>
+                    <TextBlock Text="AppLock" FontSize="21" FontWeight="Bold"/>
+                </StackPanel>
+                <StackPanel Grid.Row="1" Margin="0,33,0,0" Spacing="5">
+                    <TextBlock Classes="caption" Text="{DynamicResource L.Security}" Margin="14,0,0,5"/>
+                    <Button x:Name="NavApps" Classes="nav active" Click="Navigate" Tag="Apps">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><v:Symbol Kind="Apps"/><TextBlock Text="{DynamicResource L.AppsNav}"/></StackPanel>
+                    </Button>
+                    <Button x:Name="NavFolders" Classes="nav" Click="Navigate" Tag="Folders">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><v:Symbol Kind="Folder"/><TextBlock Text="{DynamicResource L.FoldersNav}"/></StackPanel>
+                    </Button>
+                    <Button x:Name="NavActivity" Classes="nav" Click="Navigate" Tag="Activity">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><v:Symbol Kind="History"/><TextBlock Text="{DynamicResource L.Activity}"/></StackPanel>
+                    </Button>
+                    <Border Classes="divider" Margin="10,11"/>
+                    <Button x:Name="NavSettings" Classes="nav" Click="Navigate" Tag="Settings">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><v:Symbol Kind="Settings"/><TextBlock Text="{DynamicResource L.Settings}"/></StackPanel>
+                    </Button>
+                </StackPanel>
+                <StackPanel Grid.Row="2" Spacing="11">
+                    <Border x:Name="StatusBox" CornerRadius="11" Padding="13,12">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="3">
+                            <StackPanel Spacing="4" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <v:Symbol Kind="Shield" x:Name="HealthIcon"  Width="17" Height="17"/>
+                                    <TextBlock x:Name="Health" FontSize="13" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <TextBlock x:Name="Count" Classes="subtle" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button x:Name="PauseButton" Grid.Column="1" Classes="ghost" Padding="5" MinHeight="28" Width="28"
+                                    Click="TogglePause" VerticalAlignment="Center">
+                                <v:Symbol Kind="Pause" x:Name="PauseIcon" Width="17" Height="17"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <Button Classes="nav" Click="LockManagement" ToolTip.Tip="{DynamicResource L.QuitHint}">
+                        <StackPanel Orientation="Horizontal" Spacing="12"><v:Symbol Kind="Lock"/><TextBlock Text="{DynamicResource L.LockPanel}"/></StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid x:Name="Body" Grid.Column="1" Margin="30,27,30,23" RowDefinitions="Auto,Auto,*">
+            <Border Grid.Row="0" Background="{DynamicResource WarnTint}" CornerRadius="9" Padding="13,9" Margin="0,0,0,12"
+                    x:Name="WarningBanner" IsVisible="False">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <v:Symbol Kind="Warn" Foreground="{DynamicResource WarnInk}"/>
+                    <TextBlock x:Name="WarningText" Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource WarnInk}"/>
+                    <Button Classes="link" Grid.Column="2" x:Name="WarningAction" Click="BannerClicked"/>
+                </Grid>
+            </Border>
+            <ProgressBar x:Name="Progress" Grid.Row="1" Height="3" IsIndeterminate="True" IsVisible="False" Margin="0,0,0,6"/>
+            <Grid Grid.Row="2">
+                <v:AppsPage x:Name="AppsView"/>
+                <v:FoldersPage x:Name="FoldersView" IsVisible="False"/>
+                <v:ActivityPage x:Name="ActivityView" IsVisible="False"/>
+                <v:SettingsPage x:Name="SettingsView" IsVisible="False"/>
+            </Grid>
+        </Grid>
+        <Border x:Name="Toast" Grid.Column="1" IsVisible="False" IsHitTestVisible="False" Margin="20,0,20,26"
+                Padding="16,11" Background="{DynamicResource InkBrush}" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <v:Symbol Kind="Check" Foreground="{DynamicResource PanelBrush}" Width="16" Height="16"/>
+                <TextBlock x:Name="Notice" Foreground="{DynamicResource PanelBrush}" FontSize="13"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+    <Window.Styles>
+        <Style Selector="Border#StatusBox">
+            <Setter Property="Background" Value="{DynamicResource GoodTint}"/>
+        </Style>
+        <Style Selector="TextBlock#Health">
+            <Setter Property="Foreground" Value="{DynamicResource GoodInk}"/>
+        </Style>
+        <Style Selector="v|Symbol#HealthIcon">
+            <Setter Property="Foreground" Value="{DynamicResource GoodInk}"/>
+        </Style>
+        <Style Selector="Border#StatusBox.warning">
+            <Setter Property="Background" Value="{DynamicResource WarnTint}"/>
+        </Style>
+        <Style Selector="Border#StatusBox.warning TextBlock#Health">
+            <Setter Property="Foreground" Value="{DynamicResource WarnInk}"/>
+        </Style>
+        <Style Selector="Border#StatusBox.warning v|Symbol#HealthIcon">
+            <Setter Property="Foreground" Value="{DynamicResource WarnInk}"/>
+        </Style>
+    </Window.Styles>
+</Window>

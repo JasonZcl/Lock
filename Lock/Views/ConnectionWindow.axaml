@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Lock.Views" x:Class="Lock.Views.ConnectionWindow" Title="{DynamicResource L.Title}"
+        Width="480" SizeToContent="Height" CanResize="False" CanMaximize="False" MaxHeight="610" WindowStartupLocation="CenterScreen">
+    <ScrollViewer>
+        <StackPanel Spacing="22" Margin="28,24">
+            <Grid ColumnDefinitions="Auto,*">
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                    <Image Source="/Assets/applock.png" Width="32" Height="32"/>
+                    <TextBlock Text="AppLock" FontWeight="Bold" FontSize="18"/>
+                </StackPanel>
+                <v:PreferenceControls Grid.Column="1" HorizontalAlignment="Right"/>
+            </Grid>
+            <TextBlock Classes="title" FontSize="22" x:Name="Heading" Text="{DynamicResource L.ServiceOffline}"/>
+            <v:ServicePanel x:Name="Service"/>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

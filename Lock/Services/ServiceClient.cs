@@ -2,55 +2,36 @@ using System.IO;
 using System.IO.Pipes;
 using System.Security.Principal;
 using System.Text.Json.Nodes;
-using System.Windows.Threading;
+
 using Lock.Core.Ipc;
 using Lock.Core.Models;
 
 namespace Lock.Services;
 
-public sealed record ApiResult<T>(bool Ok, T? Data, string? Error, string? Code)
-{
-    public static ApiResult<T> Fail(string error, string? code = null) => new(false, default, error, code);
-}
-
 /// <summary>
 /// 与服务通信的管道客户端：自动重连、请求/响应配对、事件分发（事件在 UI 线程触发）。
 /// </summary>
-public sealed class ServiceClient : IDisposable
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+public sealed class ServiceClient(Action<Action> post, bool folderCommand = false) : LockClient(post)
 {
     private static readonly TimeSpan ReconnectInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
-    private readonly Dispatcher _dispatcher;
     private readonly CancellationTokenSource _cts = new();
     private readonly object _sync = new();
     private readonly Dictionary<int, TaskCompletionSource<JsonObject>> _inflight = new();
 
     private JsonLineChannel? _channel;
     private int _nextId;
-
-    public bool IsConnected { get; private set; }
-    public HelloData? Hello { get; private set; }
-    public string? ConnectionError { get; private set; }
-    public event Action? ConnectionErrorChanged;
-
-    /// <summary>管理登录后拿到的 token；未登录为 null。</summary>
-    public string? Token { get; private set; }
-
-    public event Action? Connected;
-    public event Action? Disconnected;
-    public event Action<UnlockRequestEvent>? UnlockRequested;
-    public event Action<UnlockClosedEvent>? UnlockClosed;
-    public event Action? SettingsChanged;
-    public event Action? FoldersChanged;
-
-    public ServiceClient(Dispatcher dispatcher)
-    {
-        _dispatcher = dispatcher;
-    }
+    private int _session;
+    private bool _disposed;
 
     /// <summary>后台持续维持连接。</summary>
-    public void Start() => _ = Task.Run(() => MaintainAsync(_cts.Token));
+    public override void Start()
+    {
+        var ct = _cts.Token;
+        _ = Task.Run(() => MaintainAsync(ct), ct);
+    }
 
     private async Task MaintainAsync(CancellationToken ct)
     {
@@ -71,14 +52,11 @@ public sealed class ServiceClient : IDisposable
                 // 先起读循环，握手响应才有人收
                 var readTask = ReadLoopAsync(channel, ct);
 
-                var hello = await RequestAsync<HelloData>(Protocol.Hello, null, ct).ConfigureAwait(false);
+                var hello = await RequestAsync<HelloData>(Protocol.Hello, new HelloRequest { FolderCommand = folderCommand }, ct).ConfigureAwait(false);
                 if (!hello.Ok || hello.Data == null) throw new IOException("握手失败：" + hello.Error);
                 if (hello.Data.Version != Protocol.Version) throw new IOException("管道协议版本不兼容");
 
-                Hello = hello.Data;
-                IsConnected = true;
-                SetConnectionError(null);
-                Raise(Connected);
+                OnConnected(hello.Data);
 
                 await readTask.ConfigureAwait(false);
             }
@@ -86,6 +64,7 @@ public sealed class ServiceClient : IDisposable
             {
                 break;
             }
+            catch (TimeoutException) { SetConnectionError("服务未连接"); }
             catch (Exception exception)
             {
                 SetConnectionError(exception.Message);
@@ -93,17 +72,13 @@ public sealed class ServiceClient : IDisposable
             }
             finally
             {
-                var wasConnected = IsConnected;
-                IsConnected = false;
-                Token = null;
-
                 JsonLineChannel? old;
-                lock (_sync) { old = _channel; _channel = null; }
+                lock (_sync) { old = _channel; _channel = null; _session++; }
+                OnDisconnected();
                 old?.Dispose();
                 pipe?.Dispose();
                 FailAllInflight("连接已断开");
 
-                if (wasConnected) Raise(Disconnected);
             }
 
             try { await Task.Delay(ReconnectInterval, ct).ConfigureAwait(false); }
@@ -132,33 +107,24 @@ public sealed class ServiceClient : IDisposable
             {
                 case Protocol.EvUnlockRequest:
                     var req = JsonLineChannel.FromNode<UnlockRequestEvent>(data);
-                    if (req != null) Raise(() => UnlockRequested?.Invoke(req));
+                    if (req != null) RequestUnlock(req);
                     break;
                 case Protocol.EvUnlockClosed:
                     var closed = JsonLineChannel.FromNode<UnlockClosedEvent>(data);
-                    if (closed != null) Raise(() => UnlockClosed?.Invoke(closed));
+                    if (closed != null) CloseUnlock(closed);
                     break;
                 case Protocol.EvSettingsChanged:
-                    Raise(SettingsChanged);
+                    OnSettingsChanged();
+                    break;
+                case Protocol.EvCredentialsChanged:
+                    lock (_sync) _session++;
+                    OnCredentialsChanged();
                     break;
                 case Protocol.EvFoldersChanged:
-                    Raise(FoldersChanged);
+                    OnFoldersChanged();
                     break;
             }
         }
-    }
-
-    private void Raise(Action? action)
-    {
-        if (action == null) return;
-        _dispatcher.BeginInvoke(action);
-    }
-
-    private void SetConnectionError(string? error)
-    {
-        if (ConnectionError == error) return;
-        ConnectionError = error;
-        Raise(ConnectionErrorChanged);
     }
 
     private void FailAllInflight(string reason)
@@ -177,21 +143,26 @@ public sealed class ServiceClient : IDisposable
 
     private async Task<ApiResult<T>> RequestAsync<T>(string type, object? data, CancellationToken ct = default, bool withToken = false)
     {
-        JsonLineChannel? channel;
-        lock (_sync) channel = _channel;
-        if (channel == null) return ApiResult<T>.Fail("服务未连接", "disconnected");
-
+        JsonLineChannel channel;
+        CancellationToken shutdown;
+        var token = withToken ? Token : null;
         var id = Interlocked.Increment(ref _nextId);
         var tcs = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
-        lock (_sync) _inflight[id] = tcs;
+        lock (_sync)
+        {
+            if (_disposed || _channel == null) return ApiResult<T>.Fail("服务未连接", "disconnected");
+            channel = _channel;
+            shutdown = _cts.Token;
+            _inflight[id] = tcs;
+        }
 
         var request = new JsonObject { ["id"] = id, ["type"] = type };
-        if (withToken) request["token"] = Token;
+        if (withToken) request["token"] = token;
         if (data != null) request["data"] = JsonLineChannel.ToNode(data);
         var duration = type is Protocol.FolderAdd or Protocol.FolderLock or Protocol.FolderUnlock or Protocol.FolderRemove
             ? TimeSpan.FromMinutes(5) : RequestTimeout;
         using var timeout = new CancellationTokenSource(duration);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token, _cts.Token);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token, shutdown);
 
         try
         {
@@ -219,53 +190,76 @@ public sealed class ServiceClient : IDisposable
         {
             var code = response["code"]?.GetValue<string>();
             // 服务端 token 30 分钟过期；被拒后清掉本地 token，UI 才会重新要求登录
-            if (code == "unauthorized") Token = null;
+            if (code == "unauthorized" && withToken && token == Token) Token = null;
             return ApiResult<T>.Fail(response["error"]?.GetValue<string>() ?? "未知错误", code);
         }
 
         return new ApiResult<T>(true, JsonLineChannel.FromNode<T>(response["data"]), null, null);
     }
 
-    public sealed class Empty { }
 
-    public Task<ApiResult<StatusData>> GetStatusAsync() => RequestAsync<StatusData>(Protocol.GetStatus, null);
+    public override Task<ApiResult<StatusData>> GetStatusAsync() => RequestAsync<StatusData>(Protocol.GetStatus, null);
 
-    public Task<ApiResult<RecoveryKeyData>> SetupAsync(string password)
-        => RequestAsync<RecoveryKeyData>(Protocol.Setup, new PasswordData { Password = password });
-
-    public async Task<ApiResult<LoginData>> LoginAsync(string password)
+    public override async Task<ApiResult<RecoveryKeyData>> SetupAsync(string password)
     {
+        var result = await RequestAsync<RecoveryKeyData>(Protocol.Setup, new PasswordData { Password = password });
+        if (result.Ok && Hello != null) Hello.HasPassword = true;
+        return result;
+    }
+
+    public override async Task<ApiResult<LoginData>> LoginAsync(string password)
+    {
+        int session;
+        lock (_sync) session = _session;
         var r = await RequestAsync<LoginData>(Protocol.Login, new PasswordData { Password = password });
-        if (r.Ok) Token = r.Data?.Token;
+        if (r.Ok)
+        {
+            lock (_sync)
+            {
+                if (session != _session || !IsConnected || _disposed)
+                    return ApiResult<LoginData>.Fail("未登录或登录已过期", "unauthorized");
+                Token = r.Data?.Token;
+            }
+        }
         return r;
     }
 
-    public async Task LogoutAsync()
+    public override async Task LogoutAsync()
     {
+        lock (_sync) _session++;
         if (Token == null) return;
-        await RequestAsync<Empty>(Protocol.Logout, null, withToken: true);
+        var request = RequestAsync<Empty>(Protocol.Logout, null, withToken: true);
         Token = null;
+        await request;
     }
 
-    public Task<ApiResult<LockSettings>> GetSettingsAsync()
+    public override Task<ApiResult<LockSettings>> GetSettingsAsync()
         => RequestAsync<LockSettings>(Protocol.GetSettings, null, withToken: true);
 
-    public Task<ApiResult<Empty>> SetSettingsAsync(LockSettings settings)
+    public override Task<ApiResult<Empty>> SetSettingsAsync(LockSettings settings)
         => RequestAsync<Empty>(Protocol.SetSettings, settings, withToken: true);
 
-    public Task<ApiResult<RecoveryKeyData>> ChangePasswordAsync(string newPassword)
-        => RequestAsync<RecoveryKeyData>(Protocol.ChangePassword, new PasswordData { Password = newPassword }, withToken: true);
+    public override async Task<ApiResult<RecoveryKeyData>> ChangePasswordAsync(string newPassword)
+    {
+        var result = await RequestAsync<RecoveryKeyData>(Protocol.ChangePassword, new PasswordData { Password = newPassword }, withToken: true);
+        if (result.Ok) Token = null;
+        return result;
+    }
 
-    public Task<ApiResult<RecoveryKeyData>> ResetPasswordAsync(string recoveryKey, string newPassword)
-        => RequestAsync<RecoveryKeyData>(Protocol.ResetPassword, new ResetPasswordData { RecoveryKey = recoveryKey, NewPassword = newPassword });
+    public override async Task<ApiResult<RecoveryKeyData>> ResetPasswordAsync(string recoveryKey, string newPassword)
+    {
+        var result = await RequestAsync<RecoveryKeyData>(Protocol.ResetPassword, new ResetPasswordData { RecoveryKey = recoveryKey, NewPassword = newPassword });
+        if (result.Ok) Token = null;
+        return result;
+    }
 
-    public Task<ApiResult<LogListData>> GetLogAsync(int offset, int count)
+    public override Task<ApiResult<LogListData>> GetLogAsync(int offset, int count)
         => RequestAsync<LogListData>(Protocol.GetLog, new GetLogData { Offset = offset, Count = count }, withToken: true);
 
-    public Task<ApiResult<UnlockResultData>> UnlockAttemptAsync(string requestId, string password)
+    public override Task<ApiResult<UnlockResultData>> UnlockAttemptAsync(string requestId, string password)
         => RequestAsync<UnlockResultData>(Protocol.UnlockAttempt, new UnlockAttemptData { RequestId = requestId, Password = password });
 
-    public Task UnlockCancelAsync(string requestId)
+    public override Task UnlockCancelAsync(string requestId)
         => RequestAsync<Empty>(Protocol.UnlockCancel, new UnlockCancelData { RequestId = requestId });
 
     // ---- 文件夹锁 ----
@@ -273,20 +267,20 @@ public sealed class ServiceClient : IDisposable
     public Task<ApiResult<FolderStatusData>> FolderStatusAsync(string path)
         => RequestAsync<FolderStatusData>(Protocol.FolderStatus, new FolderPathData { Path = path });
 
-    public Task<ApiResult<FolderListData>> FolderListAsync()
+    public override Task<ApiResult<FolderListData>> FolderListAsync()
         => RequestAsync<FolderListData>(Protocol.FolderList, null, withToken: true);
 
-    public Task<ApiResult<Empty>> FolderAddAsync(string path)
+    public override Task<ApiResult<Empty>> FolderAddAsync(string path)
         => RequestAsync<Empty>(Protocol.FolderAdd, new FolderPathData { Path = path }, withToken: true);
 
-    public Task<ApiResult<Empty>> FolderRemoveAsync(string path)
+    public override Task<ApiResult<Empty>> FolderRemoveAsync(string path)
         => RequestAsync<Empty>(Protocol.FolderRemove, new FolderPathData { Path = path }, withToken: true);
 
-    public Task<ApiResult<Empty>> FolderLockAsync(string path)
+    public override Task<ApiResult<Empty>> FolderLockAsync(string path)
         => RequestAsync<Empty>(Protocol.FolderLock, new FolderPathData { Path = path });
 
     /// <summary>password 为 null 时以当前登录 token 鉴权（管理界面），否则用密码（右键菜单）。</summary>
-    public Task<ApiResult<Empty>> FolderUnlockAsync(string path, string? password)
+    public override Task<ApiResult<Empty>> FolderUnlockAsync(string path, string? password = null)
         => RequestAsync<Empty>(Protocol.FolderUnlock, new FolderUnlockData { Path = path, Password = password }, withToken: password == null);
 
     /// <summary>等待连接建立（右键菜单等一次性流程用）。</summary>
@@ -298,11 +292,18 @@ public sealed class ServiceClient : IDisposable
         return IsConnected;
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
-        _cts.Cancel();
         JsonLineChannel? ch;
-        lock (_sync) { ch = _channel; _channel = null; }
+        lock (_sync)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            ch = _channel;
+            _channel = null;
+        }
+        _cts.Cancel();
+        OnDisconnected();
         ch?.Dispose();
         _cts.Dispose();
     }
