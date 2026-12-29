@@ -10,6 +10,7 @@ foreach ($file in $servicePath, $desktopPath) {
 
 $id = [Guid]::NewGuid().ToString("N")
 $testDir = Join-Path ([IO.Path]::GetTempPath()) "AppLock.Smoke.$id"
+$passed = $false
 $previous = @($env:APPLOCK_PIPE, $env:APPLOCK_DATA, $env:APPLOCK_ALLOW_DEBUG_CLIENTS)
 $agent = $service = $pipe = $reader = $writer = $null
 try {
@@ -51,15 +52,31 @@ try {
     if ($agent.HasExited -or $service.HasExited) { throw "The packaged pair stopped unexpectedly" }
     $lines = @(Select-String -Path $log -Pattern $expected -SimpleMatch)
     if ($lines.Count -ne 1) { throw "Unexpected reconnection" }
-    Write-Output "PASS: published Windows service and tray started, connected and remained online. Isolated data: $testDir"
+    $passed = $true
+    Write-Output "PASS published Windows service and tray started, connected and remained online."
 }
 finally {
     foreach ($resource in $writer, $reader, $pipe) { if ($null -ne $resource) { $resource.Dispose() } }
     foreach ($process in $agent, $service) {
         if ($null -ne $process) {
-            if (!$process.HasExited) { $process.Kill(); $process.WaitForExit(5000) | Out-Null }
+            if (!$process.HasExited) {
+                $process.Kill()
+                if (!$process.WaitForExit(5000)) { $passed = $false }
+            }
             $process.Dispose()
         }
     }
     $env:APPLOCK_PIPE, $env:APPLOCK_DATA, $env:APPLOCK_ALLOW_DEBUG_CLIENTS = $previous
+    $scratch = Get-Item -LiteralPath $testDir -ErrorAction SilentlyContinue
+    $tempRoot = (Get-Item -LiteralPath ([IO.Path]::GetTempPath())).FullName.TrimEnd('\')
+    if ($passed -and $scratch -and !$scratch.LinkType -and $scratch.Parent.FullName -eq $tempRoot -and
+        $scratch.Name -eq "AppLock.Smoke.$id" -and $scratch.FullName -eq [IO.Path]::GetFullPath($testDir)) {
+        foreach ($name in 'config.json','config.json.bak','initialized','service.log','service.stderr','desktop.stderr') {
+            $file = Get-Item -LiteralPath (Join-Path $scratch.FullName $name) -ErrorAction SilentlyContinue
+            if ($file -and !$file.PSIsContainer -and !$file.LinkType) { Remove-Item -LiteralPath $file.FullName }
+        }
+        if (!(Get-ChildItem -LiteralPath $scratch.FullName -Force)) { Remove-Item -LiteralPath $scratch.FullName }
+    } elseif ($scratch) {
+        Write-Warning "Preserved smoke-test data at $testDir"
+    }
 }
