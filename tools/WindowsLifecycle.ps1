@@ -15,6 +15,7 @@ $uninstaller = Join-Path $homeDir 'unins000.exe'
 $menu = 'HKLM:\SOFTWARE\Classes\Directory\shell\AppLock'
 $baseline = Join-Path $PSScriptRoot '..\dist\AppLock-Setup-2.0.0.exe'
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
+$version = ([xml](Get-Content -Raw "$PSScriptRoot\..\Directory.Build.props")).Project.PropertyGroup.Version
 if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ne 'c0d4569af4c518f3ff602ce1a28a3b7ffbb92e066a25a6007c1820ee18547f9a') {
     throw 'The upgrade baseline has changed.'
 }
@@ -52,6 +53,14 @@ function Wait-AppLockCondition([string]$Description, [scriptblock]$Probe) {
 function Read-AppLockRecords {
     (Get-Content -LiteralPath $journal -Raw -Encoding utf8 | ConvertFrom-Json).Folders
 }
+function Get-AppLockPermissions([string]$Path) {
+    $acl = Get-Acl -LiteralPath $Path
+    # Windows can add AI to a descriptor after automatic inheritance conversion.
+    # Compare the original owner, group, protection bit and every access rule.
+    $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($acl.Sddl)
+    $descriptor.SetFlags($descriptor.ControlFlags -band (-bnot [int][Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited))
+    return $descriptor.GetSddlForm([Security.AccessControl.AccessControlSections]'Owner, Group, Access')
+}
 function Assert-AppLockProtected {
     Wait-AppLockCondition 'SYSTEM service and three protected entries in the first folder' {
         $svc = Get-AppLockServiceRecord
@@ -79,7 +88,7 @@ try {
     Set-Acl -LiteralPath $child -AclObject $custom
     [IO.File]::WriteAllText($file, 'AppLock isolated fixture')
     $original = @{}
-    foreach ($path in $sample, $child, $file, $archive) { $original[$path] = (Get-Acl -LiteralPath $path).Sddl }
+    foreach ($path in $sample, $child, $file, $archive) { $original[$path] = Get-AppLockPermissions $path }
     & dotnet run --project "$PSScriptRoot\SecurityTests" -c Release --no-build -- --seed-hosted-folders $root
     if ($LASTEXITCODE -ne 0) { throw 'Fixture setup failed' }
     Invoke-AppLockSetup $baseline
@@ -90,7 +99,7 @@ try {
     $newProcess = (Get-AppLockServiceRecord).ProcessId
     if ($oldProcess -eq $newProcess) { throw 'Upgrade did not restart the service' }
     foreach ($exe in $service, $agent) {
-        if (!(Get-Item -LiteralPath $exe).VersionInfo.ProductVersion.StartsWith('2.0.1')) { throw "Wrong installed version of $exe" }
+        if ((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion.Split('+')[0] -ne $version) { throw "Wrong installed version of $exe" }
     }
     & dotnet run --project "$PSScriptRoot\SecurityTests" -c Release --no-build -- --scm-probe AppLockService $newProcess $service
     if ($LASTEXITCODE -ne 0) { throw 'SCM identity check failed' }
@@ -123,7 +132,7 @@ try {
         throw 'Expected preserved settings with all folders restored'
     }
     foreach ($path in $original.Keys) {
-        if ((Get-Acl -LiteralPath $path).Sddl -ne $original[$path]) { throw "Security descriptor not restored on $path" }
+        if ((Get-AppLockPermissions $path) -ne $original[$path]) { throw "Security descriptor not restored on $path" }
     }
     if ([IO.File]::ReadAllText($file) -ne 'AppLock isolated fixture') { throw 'File content changed' }
     Write-Host 'PASS original owners, groups, inherited and explicit permissions and file data restored'

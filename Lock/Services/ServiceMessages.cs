@@ -100,6 +100,8 @@ internal static partial class Strings
         ("文件身份与恢复记录不一致：", "File differs from the recovery record"),
         ("路径目标发生变化：", "Path target changed"),
         ("权限锁定验证失败：", "Could not verify permissions"),
+        ("恢复后的文件权限与备份不一致：", "Restored permissions do not match the backup"),
+        ("部分文件权限未能恢复：", "Some permissions could not be restored"),
     ];
 
     public static string Message(string? text)

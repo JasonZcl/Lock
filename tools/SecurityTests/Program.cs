@@ -207,8 +207,26 @@ try
         var original = (string)fileSecurityType.GetMethod("ReadSddl")!.Invoke(pinnedFile, null)!;
         rootIdentity = (string)fileSecurityType.GetProperty("Identity")!.GetValue(pinnedFile)!;
         Check(original == baseline, "native handle reads complete security descriptor");
-        fileSecurityType.GetMethod("WriteSddl")!.Invoke(pinnedFile, [original]);
+        ((Lock.Core.Native.FileSecurity)pinnedFile).RestoreSddl(original);
         Check((string)fileSecurityType.GetMethod("ReadSddl")!.Invoke(pinnedFile, null)! == original, "handle ACL restore preserves descriptor");
+    }
+
+    const string ordinary = "O:BAG:SYD:P(A;OICI;FA;;;BA)";
+    var equivalent = Lock.Core.Native.FileSecurity.SamePermissions;
+    Check(equivalent(ordinary, "O:BAG:SYD:PAI(A;OICI;FA;;;BA)"), "Windows inheritance conversion marker alone does not change permissions");
+    foreach (var differentAcl in new[] { "O:SYG:SYD:P(A;OICI;FA;;;BA)", "O:BAG:BAD:P(A;OICI;FA;;;BA)",
+        "O:BAG:SYD:(A;OICI;FA;;;BA)", "O:BAG:SYD:P(A;OICI;FR;;;BA)", "O:BAG:SYD:P(A;OI;FA;;;BA)",
+        "O:BAG:SYD:P(A;OICI;FA;;;BA)(A;;FA;;;AU)" })
+        Check(!equivalent(ordinary, differentAcl), "owner, group, protection, access mask, inheritance and extra rules are checked");
+    var roundTrip = Directory.CreateDirectory(Path.Combine(root, "acl-roundtrip"));
+    using (var handle = Lock.Core.Native.FileSecurity.Open(roundTrip.FullName, true))
+    {
+        var saved = handle.ReadSddl();
+        var descriptor = new RawSecurityDescriptor(saved);
+        handle.WriteSddl($"O:{descriptor.Owner}G:{descriptor.Group}D:P(A;;FA;;;{runningIdentity.User})");
+        Check(!equivalent(saved, handle.ReadSddl()), "disposable ACL really changed before restoration");
+        handle.RestoreSddl(saved);
+        Check(equivalent(saved, handle.ReadSddl()), "restored ACL is verified from the same pinned object");
     }
 
     manager.UpdateFolders(list =>
@@ -576,7 +594,7 @@ try
         }
         finally { session.Restore(); }
         using var restored = FolderLockSession.Capture(target);
-        Check(restored.Entries.All(entry => snapshots.Any(saved => saved.Identity == entry.Identity && saved.Sddl == entry.Sddl)), "all original ACLs restored, including protected child");
+        Check(restored.Entries.All(entry => snapshots.Any(saved => saved.Identity == entry.Identity && equivalent(saved.Sddl, entry.Sddl))), "all original ACLs restored, including protected child");
     }
     else
     {

@@ -74,7 +74,9 @@ public sealed class FolderLockSession : IDisposable
 
     public void Lock()
     {
-        foreach (var item in _objects) item.File.WriteSddl(LockedSddl);
+        // Protect children first. A parent's inheritable permissions must not
+        // disappear from an unprotected child before its own ACL is applied.
+        for (var i = _objects.Count - 1; i >= 0; i--) _objects[i].File.WriteSddl(LockedSddl);
         var expected = _objects.Select(item => item.File.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         VerifyContents(_path, expected);
         foreach (var item in _objects)
@@ -93,7 +95,18 @@ public sealed class FolderLockSession : IDisposable
 
     public void Restore()
     {
-        foreach (var item in _objects) item.File.WriteSddl(item.Entry.Sddl);
+        // Restore parents before their descendants so inherited rules have
+        // the right source. A partial failure never retires the journal.
+        List<Exception>? errors = null;
+        foreach (var item in _objects)
+        {
+            try { item.File.RestoreSddl(item.Entry.Sddl); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            {
+                (errors ??= []).Add(e);
+            }
+        }
+        if (errors != null) throw new IOException("部分文件权限未能恢复：" + errors[0].Message, new AggregateException(errors));
     }
 
     public void Dispose()

@@ -121,6 +121,6 @@ public static class FolderLocker
         if (WhyForbidden(folder.Path) is { } reason) throw new IOException(reason);
         if (!EnsurePrivileges()) throw new UnauthorizedAccessException("缺少恢复文件夹权限的特权");
         using var file = FileSecurity.Open(Normalize(folder.Path), writable: true);
-        file.WriteSddl(folder.OriginalSddl);
+        file.RestoreSddl(folder.OriginalSddl);
     }
 }

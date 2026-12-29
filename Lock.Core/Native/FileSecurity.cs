@@ -65,6 +65,28 @@ internal sealed partial class FileSecurity : IDisposable
         }
     }
 
+    // SetSecurityInfo can add SE_DACL_AUTO_INHERITED when Windows upgrades
+    // an older descriptor. No other control bit or access rule may change.
+    internal static bool SamePermissions(string original, string actual)
+    {
+        if (original == actual) return true;
+        static string WithoutInheritanceMarker(string sddl)
+        {
+            var descriptor = new RawSecurityDescriptor(sddl);
+            descriptor.SetFlags(descriptor.ControlFlags & ~ControlFlags.DiscretionaryAclAutoInherited);
+            return descriptor.GetSddlForm(AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access);
+        }
+        return WithoutInheritanceMarker(original) == WithoutInheritanceMarker(actual);
+    }
+
+    internal void RestoreSddl(string sddl)
+    {
+        if (SamePermissions(sddl, ReadSddl())) return;
+        WriteSddl(sddl);
+        if (!SamePermissions(sddl, ReadSddl()))
+            throw new IOException("恢复后的文件权限与备份不一致：" + Path);
+    }
+
     public unsafe void WriteSddl(string sddl)
     {
         var descriptor = new RawSecurityDescriptor(sddl);
