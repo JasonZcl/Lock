@@ -1,0 +1,27 @@
+* text=auto
+
+# Sources and documentation shared between Windows and macOS
+*.cs text eol=lf
+*.csproj text eol=lf
+*.props text eol=lf
+*.targets text eol=lf
+*.axaml text eol=lf
+*.m text eol=lf
+*.plist text eol=lf
+*.strings text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*-SHA256SUMS.txt text eol=lf
+
+# Windows tools
+*.sln text eol=crlf
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+*.isl text eol=crlf
+
+# Do not apply text conversion to assets or distribution packages
+*.ico binary
+*.png binary
+*.exe binary
+*.zip binary

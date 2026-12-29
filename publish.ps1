@@ -1,4 +1,4 @@
-﻿# Windows 便携目录。生成安装包请使用 build-installer.ps1。
+﻿# Windows 调试与安装程序的发布目录。生成安装包请使用 build-installer.ps1。
 param(
     [switch]$SelfContained,
     [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')]
@@ -7,7 +7,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-if (!$OutDir) { $OutDir = Join-Path $PSScriptRoot 'publish' }
+if (!$OutDir) {
+    $folder = if ($SelfContained) { 'win-x64-self-contained' } else { 'win-x64' }
+    $OutDir = Join-Path $PSScriptRoot "build\publish\$folder"
+}
 # PowerShell 的当前位置可与进程工作目录不同，尤其是切换目录后。
 $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
 $contained = if ($SelfContained) { 'true' } else { 'false' }

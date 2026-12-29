@@ -1,8 +1,41 @@
+# .NET and local packaging
 bin/
 obj/
-build/
-publish/
+/build/
+/publish/
+TestResults/
+*.binlog
+*.trx
+
+# IDE and operating system state
 .idea/
+.vs/
+*.suo
 *.user
+*.sln.docstates
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# Local test and application data
 logs/
+*.log
+*.tmp
+/config.json
+/config.json.*
+/ui.json
+/initialized
 __pycache__/
+*.py[cod]
+.venv/
+
+# Developer-specific secrets and signing material
+.env
+.env.local
+*.pfx
+*.p12
+*.p8
+*.key
+*.mobileprovision
+*.provisionprofile

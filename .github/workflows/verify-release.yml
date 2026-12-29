@@ -35,12 +35,21 @@ jobs:
               throw "$suite failed"
             }
           }
-      - name: Prepare installer
+      - name: Build the Windows installer and check the distribution
         if: success() || failure()
         id: installer
         shell: pwsh
         run: |
           $version = ([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.Version
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -and !(Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
+          }
+          ./build-installer.ps1 -SelfContained
+          $rebuilt = "build/packages/AppLock-Setup-$version.exe"
+          if (!(Test-Path -LiteralPath $rebuilt) -or (git status --porcelain -- dist)) {
+            throw 'The local build must write to build/packages and leave dist unchanged'
+          }
           $candidate = "dist/AppLock-Setup-$version.exe"
           if (Test-Path $candidate) {
             $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
@@ -51,12 +60,7 @@ jobs:
             powershell.exe -NoProfile -NonInteractive -File ./tools/update.ps1 -WhatIf
             if ($LASTEXITCODE) { throw 'Upgrade preview failed under Windows PowerShell' }
           } else {
-            if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -and !(Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
-              choco install innosetup --yes --no-progress
-              if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
-            }
-            ./build-installer.ps1 -SelfContained -OutputDirectory build/candidate
-            $candidate = "build/candidate/AppLock-Setup-$version.exe"
+            $candidate = $rebuilt
           }
           "APPLOCK_INSTALLER=$candidate" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Verify SYSTEM protection, failed uninstall, retry and ACL restoration
@@ -110,7 +114,7 @@ jobs:
             echo "::error::$(tail -n 14 window.log | tr '\n' ' ')"
             exit 1
           }
-      - name: Verify bundle, Apple code signature integrity and cold start
+      - name: Build the native bundle and check the distribution
         if: success() || failure()
         shell: bash
         run: |
@@ -119,3 +123,4 @@ jobs:
             echo "::error::$(tail -n 18 package.log | tr '\n' ' ')"
             exit 1
           }
+          test -z "$(git status --porcelain -- dist)"

@@ -226,7 +226,8 @@ def build(rid, dest, rcodesign, identity, notary_profile=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rid", choices=CPUS, help="Default builds both architectures")
-    parser.add_argument("--out", type=Path, default=ROOT / "dist")
+    parser.add_argument("--out", type=Path, default=ROOT / "build" / "packages",
+                        help="Build or verify ZIPs here (default: build/packages). Use --out dist to check published ZIPs.")
     parser.add_argument("--verify-only", action="store_true", help="Check existing ZIPs in the output directory without rebuilding")
     parser.add_argument("--rcodesign", type=Path, help="Ad hoc signing tool for cross builds")
     parser.add_argument("--identity", default="-", help="Developer ID Application identity on macOS (default: ad hoc)")

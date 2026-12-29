@@ -1,4 +1,4 @@
-"""Check the actual distribution ZIP, or build an ad hoc candidate on clean macOS runners."""
+"""Build and launch the current tree, then verify any matching published ZIP on macOS."""
 from pathlib import Path
 import hashlib
 import os
@@ -17,20 +17,26 @@ def main(rid):
         raise RuntimeError("A matching native macOS host is required")
     version = ET.parse(ROOT / "Directory.Build.props").findtext("./PropertyGroup/Version")
     name = f"AppLock-{version}-{rid}.zip"
-    package = ROOT / "dist" / name
+    candidate = ROOT / "build" / "packages" / name
+    published = ROOT / "dist" / name
     command = [sys.executable, ROOT / "tools" / "package-macos.py", "--rid", rid]
+    subprocess.run(command, check=True)
+    check_launch(candidate)
+    if published.is_file():
+        digest = hashlib.sha256()
+        with published.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        manifest = published.with_name(f"AppLock-{version}-SHA256SUMS.txt").read_text(encoding="ascii")
+        if f"{digest.hexdigest()}  {name}" not in manifest.splitlines():
+            raise ValueError("Distributed macOS archive checksum mismatch")
+        subprocess.run([*command, "--out", published.parent, "--verify-only"], check=True)
+        check_launch(published)
+
+
+def check_launch(package):
     with tempfile.TemporaryDirectory(prefix="applock-smoke-") as base:
         root = Path(base)
-        if package.is_file():
-            with package.open("rb") as stream:
-                digest = hashlib.file_digest(stream, "sha256").hexdigest()
-            manifest = package.with_name(f"AppLock-{version}-SHA256SUMS.txt").read_text(encoding="ascii")
-            if f"{digest}  {name}" not in manifest.splitlines():
-                raise ValueError("Distributed macOS archive checksum mismatch")
-            subprocess.run([*command, "--verify-only"], check=True)
-        else:
-            package = root / name
-            subprocess.run([*command, "--out", root], check=True)
         subprocess.run(["ditto", "-x", "-k", package, root], check=True)
         binary = root / "AppLock.app" / "Contents" / "MacOS" / "AppLock"
         data = root / "private-data"
@@ -47,7 +53,7 @@ def main(rid):
             time.sleep(3)
             if process.poll() is not None:
                 raise RuntimeError("AppLock exited before the setup window could stay open")
-            print(f"PASS {rid} signed bundle integrity and native launch")
+            print(f"PASS {package.relative_to(ROOT)} signed bundle integrity and native launch")
         finally:
             if process.poll() is None:
                 process.terminate()

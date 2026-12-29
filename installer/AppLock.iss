@@ -6,10 +6,14 @@
   #define AppVersion "2.0.1"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\publish"
+  #ifdef SelfContained
+    #define SourceDir "..\build\publish\win-x64-self-contained"
+  #else
+    #define SourceDir "..\build\publish\win-x64"
+  #endif
 #endif
 #ifndef OutputDir
-  #define OutputDir "..\dist"
+  #define OutputDir "..\build\packages"
 #endif
 
 #define AppName "应用锁"

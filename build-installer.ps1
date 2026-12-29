@@ -1,4 +1,4 @@
-﻿# 一键生成安装包：dotnet publish → Inno Setup 编译 → dist\AppLock-Setup-<版本>.exe
+﻿# 构建 Windows 安装程序，默认写入 build\packages，保留 dist 中的已发布版本。
 # 用法：
 #   .\build-installer.ps1                       # 版本号取自 Directory.Build.props 的 <Version>
 #   .\build-installer.ps1 -Version 2.0.1
@@ -13,7 +13,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
-if (!$OutputDirectory) { $OutputDirectory = Join-Path $root 'dist' }
+if (!$OutputDirectory) { $OutputDirectory = Join-Path $root 'build\packages' }
 
 if (-not $Version) {
     $props = [xml](Get-Content "$root\Directory.Build.props" -Raw -Encoding UTF8)
