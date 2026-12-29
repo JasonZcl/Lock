@@ -8,11 +8,12 @@ param(
     [switch]$SelfContained,
     [string]$SigningThumbprint,
     [string]$TimestampUrl,
-    [string]$OutputDirectory = "$PSScriptRoot\dist"
+    [string]$OutputDirectory
 )
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
+if (!$OutputDirectory) { $OutputDirectory = Join-Path $root 'dist' }
 
 if (-not $Version) {
     $props = [xml](Get-Content "$root\Directory.Build.props" -Raw -Encoding UTF8)

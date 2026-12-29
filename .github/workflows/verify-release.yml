@@ -47,6 +47,9 @@ jobs:
             if ((Get-Content "dist/AppLock-$version-SHA256SUMS.txt") -notcontains "$hash  AppLock-Setup-$version.exe") {
               throw 'Distributed installer checksum mismatch'
             }
+            ./tools/update.ps1 -WhatIf
+            powershell.exe -NoProfile -NonInteractive -File ./tools/update.ps1 -WhatIf
+            if ($LASTEXITCODE) { throw 'Upgrade preview failed under Windows PowerShell' }
           } else {
             if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -and !(Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
               choco install innosetup --yes --no-progress

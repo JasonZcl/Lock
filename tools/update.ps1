@@ -2,10 +2,11 @@
 # the operator explicitly chooses another path. No direct service or ACL edits.
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [string]$PackageDirectory = "$PSScriptRoot\..\dist",
+    [string]$PackageDirectory,
     [string]$InstallDir
 )
 $ErrorActionPreference = 'Stop'
+if (!$PackageDirectory) { $PackageDirectory = Join-Path $PSScriptRoot '..\dist' }
 $version = ([xml](Get-Content -Raw -Encoding UTF8 "$PSScriptRoot\..\Directory.Build.props")).Project.PropertyGroup.Version
 if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw 'Invalid package version' }
 $filename = "AppLock-Setup-$version.exe"

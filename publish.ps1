@@ -3,10 +3,11 @@ param(
     [switch]$SelfContained,
     [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')]
     [string]$Version,
-    [string]$OutDir = "$PSScriptRoot\publish"
+    [string]$OutDir
 )
 
 $ErrorActionPreference = "Stop"
+if (!$OutDir) { $OutDir = Join-Path $PSScriptRoot 'publish' }
 # PowerShell 的当前位置可与进程工作目录不同，尤其是切换目录后。
 $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
 $contained = if ($SelfContained) { 'true' } else { 'false' }
