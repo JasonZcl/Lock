@@ -2,16 +2,18 @@
 
 [Home](../README.en.md) · [简体中文](user-guide.md) · [Development guide](development.en.md)
 
-This guide covers AppLock 2.0.1. You can use app protection and folder protection independently.
+This guide covers AppLock 2.0.1 and 2.0.2. You can use app protection and folder protection independently.
 
 ## Installation and file verification
 
-Choose the correct [download](../README.en.md) for your computer. Run the command for your platform from the download directory. Compare the full SHA-256 value with the entry for the same file in the [checksum list](../dist/AppLock-2.0.1-SHA256SUMS.txt). If the values differ, stop and download a fresh copy.
+Under **Assets** on [GitHub Releases](https://github.com/JasonZcl/Lock/releases), select your platform and the corresponding `AppLock-VERSION-SHA256SUMS.txt`. If the new release is not available yet, use the [2.0.1 archive](../README.en.md) and its [checksum list](../dist/AppLock-2.0.1-SHA256SUMS.txt).
+
+The following examples use 2.0.2. Run the command from your download directory, using the filename you downloaded. Compare the full SHA-256 value with the entry for that file in the checksum list. If the values differ, stop and download a fresh copy.
 
 **Windows x64**
 
 ```powershell
-Get-FileHash .\AppLock-Setup-2.0.1.exe -Algorithm SHA256
+Get-FileHash .\AppLock-Setup-2.0.2.exe -Algorithm SHA256
 ```
 
 Run the installer with administrator privileges. It registers `AppLockService`, a tray task at sign-in and a File Explorer menu. On Windows 11, select **Show more options** to find the menu.
@@ -21,7 +23,7 @@ Run the installer with administrator privileges. It registers `AppLockService`, 
 Check the chip or processor in About This Mac. Apple silicon uses `arm64`. For an Intel processor, replace `arm64` with `x64` in the following command.
 
 ```sh
-shasum -a 256 AppLock-2.0.1-osx-arm64.zip
+shasum -a 256 AppLock-2.0.2-osx-arm64.zip
 ```
 
 Unzip the package on the Mac and move `AppLock.app` to Applications. To start AppLock automatically, add it to Login Items in System Settings.

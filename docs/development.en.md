@@ -56,6 +56,12 @@ Desktop tests use temporary settings and save screenshots to `build/screens`. Th
 
 The native window test requires a logged-in graphical session. It launches a disposable AppKit app, creates a temporary configuration and tries incorrect and correct passwords in the actual AppLock prompt. It checks a rule added to a running app, a relaunch with that rule in place and a pause. At each step it compares what AppLock detects with the visibility reported by the test window itself.
 
+## Icons and release assets
+
+Windows and macOS share a [transparent master image](../tools/MakeIcon/applock-master.png). After changing it, run `dotnet run --project tools/MakeIcon -c Release` to generate the desktop, tray, Windows setup and Mac Dock resources. Append `-- build/preview/applock.ico` to generate previews in a separate directory. Regular builds use the checked-in icons.
+
+Starting with 2.0.2, files for GitHub Releases are prepared locally in `artifacts/<version>/`. See the [release guide](release-automation.md) for the manual workflow. Verify the local files with `.\tools\prepare-release.ps1 -VerifyOnly`.
+
 ## Packaging
 
 Local package builds default to `build/packages/`. Published files stay in `dist/`. When changing versions, check the standalone compiler default in the [Inno Setup script](../installer/AppLock.iss) and update the download instructions.
@@ -79,7 +85,7 @@ python3 tools/package-macos.py --rid osx-arm64
 python3 tools/package-macos.py --verify-only --rid osx-arm64
 ```
 
-Use `osx-x64` for Intel. Omit `--rid` to build both architectures. Set `--out` to choose the build or verification directory. To check both published ZIPs, run `python3 tools/package-macos.py --verify-only --out dist`.
+Use `osx-x64` for Intel. Omit `--rid` to build both architectures. Set `--out` to choose the build or verification directory. To check the archived ZIPs, run `python3 tools/package-macos.py --verify-only --out dist --version 2.0.1`.
 
 The default is ad hoc signing. On macOS, the script runs `codesign --verify --strict --deep` after extraction. For distribution on a Mac, add `--identity "Developer ID Application: …" --notary-profile "keychain-profile"` to submit the signed archive for [Apple notarization](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow). On acceptance, the script staples a ticket and checks the extracted app. Verify an existing ticket with `--verify-only --require-notarization`.
 
@@ -90,7 +96,7 @@ For cross-builds on Windows, use `python tools/package-macos.py --rcodesign <pat
 - Run `python tools/check-repository.py` from a full Git checkout to check project references, documentation links, tracked files and distribution checksums.
 - Maintainers can launch [cross-platform verification](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml) manually. A clean Windows runner builds the installer, upgrades from 2.0.0 and tests service identity, interrupted uninstall and permission restoration. Macs on both architectures check signatures and startup for the current build and any matching published package.
 - `tools/WindowsLifecycle.ps1` is restricted to fresh GitHub-hosted Windows runners. It performs a real service installation and uninstall.
-- In a complete checkout, run `.\tools\update.ps1 -WhatIf` to validate the Windows installer in `dist/` and preview its path. Omit `-WhatIf` to launch the upgrade wizard. Use `-PackageDirectory` to select a directory containing both the installer and its checksum list.
+- Run `.\tools\update.ps1 -WhatIf` to validate the current Windows installer in `dist/` or `artifacts/<version>/` and preview its path. Use `-PackageDirectory` for a directory containing both the installer and its checksum list, or `-Version 2.0.1` for the archive. Omit `-WhatIf` to launch the upgrade wizard.
 
 ## Contributing
 

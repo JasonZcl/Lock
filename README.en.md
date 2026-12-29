@@ -1,10 +1,16 @@
+<img src="src/Lock/Assets/applock.png" alt="" width="80" height="80">
+
 # AppLock
 
 [简体中文](README.md) · **English**　|　[User guide](docs/user-guide.en.md) · [Development guide](docs/development.en.md) · [Changelog](CHANGELOG.md)
 
 AppLock is an open-source desktop privacy tool for Windows and macOS. Require a password for selected apps, grant temporary access to folders, and review activity on your device. The interface supports English and Simplified Chinese, with light, dark and system themes.
 
-## Download 2.0.1
+## Downloads
+
+**[GitHub Releases](https://github.com/JasonZcl/Lock/releases)** · [2.0.2 release notes](docs/releases/2.0.2.md)
+
+The current source version is **2.0.2**. Check the release page for published builds. If the new files are not available yet, use the **2.0.1 archive** below.
 
 | Platform | Minimum system version | Download |
 | --- | --- | --- |

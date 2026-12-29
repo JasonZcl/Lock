@@ -2,16 +2,18 @@
 
 [返回首页](../README.md) · [English](user-guide.en.md) · [开发指南](development.md)
 
-本手册适用于 AppLock 2.0.1。应用锁控制指定应用的访问，文件夹锁调整操作系统权限，两者可以独立使用。
+本手册适用于 AppLock 2.0.1 和 2.0.2。应用锁控制指定应用的访问，文件夹锁调整操作系统权限，两者可以独立使用。
 
 ## 安装与校验
 
-从[下载页](../README.md)选择与电脑匹配的文件。校验时，在下载目录中运行对应命令，将输出的完整 SHA-256 值与[校验清单](../dist/AppLock-2.0.1-SHA256SUMS.txt)中同名文件的值对照。若不一致，请停止安装并重新下载。
+从 [GitHub Releases](https://github.com/JasonZcl/Lock/releases) 的 **Assets** 中选择与电脑匹配的文件及同版本的 `AppLock-版本号-SHA256SUMS.txt`。如果新版尚未发布，可用 [2.0.1 归档版](../README.md)及其[校验清单](../dist/AppLock-2.0.1-SHA256SUMS.txt)。
+
+下方以 2.0.2 为例。请在下载目录中运行命令，按实际版本替换文件名。将完整 SHA-256 与清单中同名文件的值对照。若不一致，请停止安装并重新下载。
 
 **Windows x64**
 
 ```powershell
-Get-FileHash .\AppLock-Setup-2.0.1.exe -Algorithm SHA256
+Get-FileHash .\AppLock-Setup-2.0.2.exe -Algorithm SHA256
 ```
 
 运行向导并批准管理员权限请求。安装程序会注册 `AppLockService`、登录时启动的托盘任务和资源管理器菜单。Windows 11 的右键入口可能位于“显示更多选项”中。
@@ -21,7 +23,7 @@ Get-FileHash .\AppLock-Setup-2.0.1.exe -Algorithm SHA256
 在“关于本机”查看芯片或处理器。Apple 芯片使用 `arm64`，Intel 处理器使用 `x64`。以 Apple 芯片版为例，Intel 用户请将文件名中的 `arm64` 换成 `x64`。
 
 ```sh
-shasum -a 256 AppLock-2.0.1-osx-arm64.zip
+shasum -a 256 AppLock-2.0.2-osx-arm64.zip
 ```
 
 在 Mac 上解压，将 `AppLock.app` 放入“应用程序”。需要自动启动时，在系统设置的“登录项”中添加 AppLock。

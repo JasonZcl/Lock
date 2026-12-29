@@ -1,10 +1,16 @@
+<img src="src/Lock/Assets/applock.png" alt="" width="80" height="80">
+
 # AppLock 应用锁
 
 **简体中文** · [English](README.en.md)　|　[使用手册](docs/user-guide.md) · [开发指南](docs/development.md) · [更新日志](CHANGELOG.md)
 
 AppLock 是适用于 Windows 和 macOS 的开源桌面隐私工具。你可以为指定应用设置密码验证，临时解锁文件夹并设置自动重锁时间，也可以在本机查看访问记录。界面支持简体中文和英文，外观可选浅色、深色或跟随系统。
 
-## 下载 2.0.1
+## 下载与安装
+
+**[前往 GitHub Releases](https://github.com/JasonZcl/Lock/releases)** · [2.0.2 版本说明](docs/releases/2.0.2.md)
+
+当前源码版本为 **2.0.2**。请以 Releases 中实际发布的附件为准。若尚无新版附件，可使用以下 **2.0.1 归档版**。
 
 | 平台 | 系统要求 | 下载 |
 | --- | --- | --- |
@@ -42,6 +48,6 @@ Windows 安装程序已包含 .NET 运行时，需要管理员权限。Mac 用�
 
 ## 开发与许可
 
-项目使用 C#、.NET 10 和 Avalonia。应用与服务位于 [src](src)，自动化检查位于 [tests](tests)。[开发指南](docs/development.md)介绍项目结构、构建、打包和验证流程。
+项目使用 C#、.NET 10 和 Avalonia。应用与服务位于 [src](src)，自动化检查位于 [tests](tests)。[开发指南](docs/development.md)介绍项目结构、构建和验证流程。[发布指南](docs/release-automation.md)说明如何准备和核对 GitHub Releases 附件。
 
 本项目采用 [MIT 许可证](LICENSE)。

@@ -9,12 +9,12 @@
 
 ## 版本说明
 
-建议新安装使用 2.0.1。2.0.0 是 Windows 覆盖升级验证的基准版本。1.0.0 至 1.0.3 的 Windows 安装程序仅作历史存档。
+从 2.0.2 起，请在 [GitHub Releases](https://github.com/JasonZcl/Lock/releases) 查找新版附件。2.0.1 是本目录的最后一个版本。2.0.0 是 Windows 覆盖升级验证的基准版本。1.0.0 至 1.0.3 的 Windows 安装程序仅作历史存档。
 
 本目录保存已发布的文件。源码压缩包对应发布时的代码和文档。日常开发请使用 `main` 分支，构建产物默认写入 `build/packages/`。
 
 ## Version notes
 
-Use 2.0.1 for new installations. Windows upgrade tests use 2.0.0 as the baseline. Windows installers from 1.0.0 through 1.0.3 are retained for historical reference.
+From 2.0.2 onward, look for new builds on [GitHub Releases](https://github.com/JasonZcl/Lock/releases). Version 2.0.1 is the last release stored in this directory. Windows upgrade tests use 2.0.0 as the baseline. Windows installers from 1.0.0 through 1.0.3 are retained for historical reference.
 
 This directory contains published files. Each source archive includes the code and documentation from that release. Use `main` for development. Local package builds default to `build/packages/`.

@@ -56,6 +56,12 @@ dotnet run --project tests/DesktopTests -c Release --no-build -- --native-window
 
 原生窗口测试需要已登录的图形会话。它会启动独立的 AppKit 测试程序，使用临时配置和随机密码，在实际验证窗口内测试错误密码和正确密码。测试分别覆盖运行中添加规则、带规则重新启动和暂停保护，并对照 AppLock 检测结果与测试窗口自身报告的可见状态。
 
+## 图标与发布附件
+
+Windows 和 macOS 共用一份[透明底原图](../tools/MakeIcon/applock-master.png)。修改后在仓库根目录运行 `dotnet run --project tools/MakeIcon -c Release`，生成桌面端、托盘、Windows 安装程序和 Mac Dock 使用的资源。可在命令末尾添加 `-- build/preview/applock.ico`，先输出预览。常规构建直接使用已提交的图标。
+
+从 2.0.2 起，供 GitHub Releases 上传的附件放在本地 `artifacts/<版本>/`。构建命令和手动发布流程见[发布指南](release-automation.md)。复核本地附件可运行 `.\tools\prepare-release.ps1 -VerifyOnly`。
+
 ## 构建分发包
 
 本地打包默认写入 `build/packages/`。`dist/` 保留已经发布的文件。更新版本时请同步检查 [Inno Setup](../installer/AppLock.iss) 的独立编译默认值和下载说明。
@@ -79,7 +85,7 @@ python3 tools/package-macos.py --rid osx-arm64
 python3 tools/package-macos.py --verify-only --rid osx-arm64
 ```
 
-Intel Mac 使用 `osx-x64`。省略 `--rid` 时同时构建两个架构。`--out` 指定构建或验证目录。验证已发布的两个 ZIP 包可用 `python3 tools/package-macos.py --verify-only --out dist`。
+Intel Mac 使用 `osx-x64`。省略 `--rid` 时同时构建两个架构。`--out` 指定构建或验证目录。验证归档版可用 `python3 tools/package-macos.py --verify-only --out dist --version 2.0.1`。
 
 默认使用临时签名。Mac 会在解压后运行 `codesign --verify --strict --deep`。正式签名可在 Mac 上使用 `--identity "Developer ID Application: …" --notary-profile "钥匙串配置名称"`，提交 [Apple 公证](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)。公证通过后脚本会附加票据，并验证解压后的应用。已公证的包可加 `--verify-only --require-notarization` 检查。
 
@@ -90,7 +96,7 @@ Intel Mac 使用 `osx-x64`。省略 `--rid` 时同时构建两个架构。`--out
 - 在完整 Git 仓库中运行 `python tools/check-repository.py`，检查工程引用、文档链接、受版本控制的文件和分发包校验值。
 - 维护者可手动启动[跨平台验证](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml)。Windows 测试机构建安装包，在干净环境中从 2.0.0 覆盖升级，验证服务身份、卸载中断和权限恢复。两种架构的 Mac 分别验证当前构建及同版本分发包的签名完整性和启动。
 - `tools/WindowsLifecycle.ps1` 仅供全新的 GitHub 托管 Windows 测试机使用。它会实际安装和卸载服务。
-- 在完整仓库中运行 `.\tools\update.ps1 -WhatIf` 可校验 `dist/` 中的 Windows 安装程序并预览路径。去掉 `-WhatIf` 将启动升级向导。其他目录可用 `-PackageDirectory` 指定，需同时包含安装程序和对应的校验清单。
+- 运行 `.\tools\update.ps1 -WhatIf` 可校验当前版本在 `dist/` 或 `artifacts/<版本>/` 中的 Windows 安装程序并预览路径。其他目录用 `-PackageDirectory` 指定，需同时包含安装程序和校验清单。归档版可加 `-Version 2.0.1`。去掉 `-WhatIf` 将启动升级向导。
 
 ## 提交约定
 
