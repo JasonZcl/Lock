@@ -36,12 +36,15 @@ jobs:
             }
           }
       - name: Prepare installer
+        if: success() || failure()
+        id: installer
         shell: pwsh
         run: |
-          $candidate = 'dist/AppLock-Setup-2.0.1.exe'
+          $version = ([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.Version
+          $candidate = "dist/AppLock-Setup-$version.exe"
           if (Test-Path $candidate) {
             $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
-            if ((Get-Content 'dist/AppLock-2.0.1-SHA256SUMS.txt') -notcontains "$hash  AppLock-Setup-2.0.1.exe") {
+            if ((Get-Content "dist/AppLock-$version-SHA256SUMS.txt") -notcontains "$hash  AppLock-Setup-$version.exe") {
               throw 'Distributed installer checksum mismatch'
             }
           } else {
@@ -50,10 +53,11 @@ jobs:
               if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
             }
             ./build-installer.ps1 -SelfContained -OutputDirectory build/candidate
-            $candidate = 'build/candidate/AppLock-Setup-2.0.1.exe'
+            $candidate = "build/candidate/AppLock-Setup-$version.exe"
           }
           "APPLOCK_INSTALLER=$candidate" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Verify SYSTEM protection, failed uninstall, retry and ACL restoration
+        if: "!cancelled() && steps.installer.outcome == 'success'"
         shell: pwsh
         env:
           APPLOCK_CI_HOST: ${{ runner.environment }}
@@ -65,7 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - host: macos-15
+          - host: macos-26
             rid: osx-arm64
             arch: arm64
           - host: macos-15-intel
