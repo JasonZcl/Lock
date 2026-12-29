@@ -1,0 +1,13 @@
+<Project>
+    <!-- Exclude only native debugging symbols supplied by NuGet. Both Windows
+         runtime-specific and portable builds still need the native libraries. -->
+    <Target Name="AppLockOmitNativeSymbols" AfterTargets="ResolvePackageAssets"
+            Condition="'$(Configuration)' == 'Release' and '$(KeepNativeSymbols)' != 'true'">
+        <ItemGroup>
+            <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)"
+                Condition="'%(NativeCopyLocalItems.Extension)' == '.pdb'" />
+            <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"
+                Condition="'%(RuntimeTargetsCopyLocalItems.AssetType)' == 'native' and '%(RuntimeTargetsCopyLocalItems.Extension)' == '.pdb'" />
+        </ItemGroup>
+    </Target>
+</Project>

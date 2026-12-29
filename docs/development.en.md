@@ -68,6 +68,8 @@ Local package builds default to `build/packages/`. Published files stay in `dist
 
 `-SelfContained` includes the .NET runtime. Omitting it requires a separately installed .NET 10 x64 runtime on the target machine. Use `-OutputDirectory` for the installer destination. The `-OutDir` option on `publish.ps1` controls the application directory. Framework-dependent builds default to `build/publish/win-x64/` and self-contained builds to `build/publish/win-x64-self-contained/`.
 
+The [Release build rules](../Directory.Build.targets) keep native libraries and omit native debug symbols from NuGet packages. Debug builds retain those symbols. To include them in Release, run `dotnet build Lock.sln -c Release -p:KeepNativeSymbols=true`. Existing output directories can contain files from earlier builds. Use an empty directory to verify a new distribution.
+
 For publisher signing, install [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) from the Windows SDK and a code signing certificate in the current user’s certificate store. Add `-SigningThumbprint $thumbprint -TimestampUrl $timestampUrl` to the installer command with the certificate thumbprint and an HTTPS timestamp server. This signs the application files, installer and uninstaller.
 
 ### Mac app bundles
@@ -94,6 +96,6 @@ For cross-builds on Windows, use `python tools/package-macos.py --rcodesign <pat
 
 Use a Conventional Commit subject such as `fix(macos): restore the original directory permissions`. Include tests for changes to platform behavior. Keep the Simplified Chinese and English interfaces and relevant screenshots in sync.
 
-Test output is grouped by project, configuration and host architecture under `build/tests/`. Release tests omit third-party native debugging symbols by default. Use `-p:KeepNativeTestSymbols=true` to keep them. To clean one test project, run `dotnet clean tests/DesktopTests -c Release`.
+Test output is grouped by project, configuration and host architecture under `build/tests/`. Run `dotnet clean tests/DesktopTests -c Release -p:BuildProjectReferences=false` to remove only the desktop test output and keep the product builds.
 
 Keep personal settings, logs, recovery keys, private signing keys and temporary build output out of commits. Preserve any existing local backups during cleanup.

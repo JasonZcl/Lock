@@ -40,6 +40,17 @@ jobs:
               throw "$suite failed"
             }
           }
+      - name: Verify the self-contained Windows payload and isolated startup
+        shell: pwsh
+        run: |
+          ./publish.ps1 -SelfContained
+          $payload = 'build/publish/win-x64-self-contained'
+          foreach ($name in 'libSkiaSharp', 'libHarfBuzzSharp') {
+            if (!(Test-Path -LiteralPath "$payload/$name.dll" -PathType Leaf) -or (Test-Path -LiteralPath "$payload/$name.pdb")) {
+              throw "Expected the $name runtime library without its native debug symbols"
+            }
+          }
+          ./tools/WindowsSmoke.ps1 -PublishDir $payload
       - name: Build the Windows installer and check the distribution
         if: success() || failure()
         id: installer

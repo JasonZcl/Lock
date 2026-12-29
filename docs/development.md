@@ -68,6 +68,8 @@ dotnet run --project tests/DesktopTests -c Release --no-build -- --native-window
 
 `-SelfContained` 包含 .NET 运行时。省略时目标系统需预装 .NET 10 x64 运行时。`-OutputDirectory` 指定安装包输出目录。`publish.ps1` 的 `-OutDir` 指定程序文件输出目录。默认情况下，依赖已安装运行时的程序写入 `build/publish/win-x64/`，自包含版本写入 `build/publish/win-x64-self-contained/`。
 
+[Release 构建规则](../Directory.Build.targets)保留第三方原生运行库，省略随 NuGet 包提供的原生调试符号。Debug 构建保留这些符号。若需调试 Release 构建，可运行 `dotnet build Lock.sln -c Release -p:KeepNativeSymbols=true`。复用旧发布目录时，可能仍有上次生成的文件。建议使用空目录进行分发前验证。
+
 如需发行商签名，请安装 Windows SDK 的 [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)，并将代码签名证书配置在当前用户证书库中。构建命令可增加 `-SigningThumbprint $thumbprint -TimestampUrl $timestampUrl`，指定证书指纹和 HTTPS 时间戳服务器。脚本会签署程序、安装包及卸载器。
 
 ### macOS 应用包
@@ -94,6 +96,6 @@ Intel Mac 使用 `osx-x64`。省略 `--rid` 时同时构建两个架构。`--out
 
 使用 `类型(范围): 简要说明` 作为提交标题，例如 `fix(macos): 恢复已锁定目录的原始权限`。涉及平台行为的变更应附相应测试。调整界面文案时同步维护简体中文、英文和相关截图。
 
-测试输出按项目、构建配置和本机架构存放在 `build/tests/`。Release 测试默认省略第三方原生调试符号，需要时可传入 `-p:KeepNativeTestSymbols=true`。可用 `dotnet clean tests/DesktopTests -c Release` 清理单个测试工程的输出。
+测试输出按项目、构建配置和本机架构存放在 `build/tests/`。运行 `dotnet clean tests/DesktopTests -c Release -p:BuildProjectReferences=false` 可单独清理桌面测试输出，保留产品工程的构建结果。
 
 请勿提交个人配置、日志、恢复密钥、证书私钥或临时构建产物。清理本地目录时请保留已有备份。
