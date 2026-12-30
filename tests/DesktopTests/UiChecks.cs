@@ -70,13 +70,17 @@ internal sealed class UiChecks(Action<bool, string> check, Action<Window, string
             check(!string.IsNullOrWhiteSpace(chinese) && !string.IsNullOrWhiteSpace(english)
                 && Placeholders(chinese).SequenceEqual(Placeholders(english)), "missing translation or format mismatch for " + key);
         var assembly = typeof(UiChecks).Assembly;
-        foreach (var resource in assembly.GetManifestResourceNames().Where(r => r.EndsWith(".axaml")))
+        var markup = assembly.GetManifestResourceNames().Where(r => r.EndsWith(".axaml")).ToHashSet();
+        // A missing subtree must fail the test instead of silently dropping its translation checks.
+        foreach (var view in typeof(MainWindow).Assembly.GetExportedTypes().Where(t =>
+            t.Namespace == typeof(MainWindow).Namespace && (t.IsSubclassOf(typeof(Window)) || t.IsSubclassOf(typeof(UserControl)))))
+            check(markup.Contains($"Views.{view.Name}.axaml"), $"missing test markup for {view.Name}");
+        foreach (var resource in markup)
         {
             using var reader = new StreamReader(assembly.GetManifestResourceStream(resource)!);
             foreach (Match m in Regex.Matches(reader.ReadToEnd(), @"DynamicResource L\.(\w+)"))
                 check(Strings.Catalog.ContainsKey(m.Groups[1].Value), "missing key " + m.Value);
         }
-        check(assembly.GetManifestResourceNames().Any(r => r.EndsWith("MainWindow.axaml")), "markup resources included in test");
         original.Apply();
         check(Strings.T("Total", 1) == "1 entry" && Strings.T("Total", 2) == "2 entries"
             && Strings.Message("错误次数过多，请 1 秒后再试").EndsWith("1 second."), "English singular and plural forms");

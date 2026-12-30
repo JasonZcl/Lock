@@ -2,16 +2,17 @@
 
 [项目首页](../README.md) · [English](development.en.md) · [使用手册](user-guide.md) · [更新日志](../CHANGELOG.md)
 
-本文档面向当前 `main` 分支。下列命令均从仓库根目录执行。2.0.1 的[源码快照](https://github.com/JasonZcl/Lock/tree/8e8896f106d5b00253e91469e2240830749c047f)保留发布时的目录结构，使用该快照时请参阅随包提供的说明。
+本文档面向 `main` 分支。下列命令均从仓库根目录执行。
 
 ## 项目结构
 
 | 路径 | 职责 |
 | --- | --- |
-| [src/Lock](../src/Lock) | Avalonia 桌面端，包含管理界面、托盘、菜单栏、主题和本地化资源。 |
+| [src/Lock](../src/Lock) | Avalonia 桌面端、托盘、菜单栏、主题和本地化资源。 |
+| [src/Lock/Views](../src/Lock/Views) | 主窗口负责导航。[Pages](../src/Lock/Views/Pages) 放置功能页面，[Dialogs](../src/Lock/Views/Dialogs) 放置独立对话框，[Controls](../src/Lock/Views/Controls) 放置复用控件。 |
 | [src/Lock/Platforms](../src/Lock/Platforms) | Windows 服务通信、资源管理器集成，以及 macOS 窗口和文件夹权限管理。 |
 | [src/Lock.Core](../src/Lock.Core) | 共享数据模型、配置持久化、身份验证、日志和进程间通信协议。 |
-| [src/Lock.Service](../src/Lock.Service) | Windows 后台服务，负责进程监控、解锁请求和目录权限恢复。 |
+| [src/Lock.Service](../src/Lock.Service) | Windows 服务入口和生命周期管理。[Ipc](../src/Lock.Service/Ipc) 负责管道与客户端会话，[Protection](../src/Lock.Service/Protection) 负责进程监控、解锁请求和目录权限恢复。 |
 | [tests/DesktopTests](../tests/DesktopTests) | 桌面交互、主题、翻译、日志分页和 macOS 原生行为验证。 |
 | [tests/SecurityTests](../tests/SecurityTests) | Windows 管道、身份校验、进程状态和访问权限测试。 |
 | [installer](../installer) | Inno Setup 脚本、安装程序语言文件及 macOS 应用包元数据。 |
@@ -39,7 +40,7 @@ dotnet run --project tests/SecurityTests -c Release --no-build
 .\tools\WindowsSmoke.ps1 -PublishDir .\build\publish\win-x64-self-contained
 ```
 
-该测试使用独立的命名管道和临时配置，不安装或替换系统服务。普通账户运行测试时会跳过需要 SYSTEM 权限的完整权限往返测试。`tools/status.py` 只读取已安装服务的状态。`tools/pipe_test.py` 和 `tools/folder_test.py` 保留原有调用入口，均执行隔离的 Windows 测试套件。
+启动测试使用独立的命名管道和临时配置，不安装或替换系统服务。管道与文件夹权限测试统一由 `tests/SecurityTests` 执行。普通账户会跳过需要 SYSTEM 权限的完整锁定与恢复测试。`tools/status.py` 仅查询已安装服务的状态。
 
 手动调试前台服务时，在两个独立终端中为 `SysGuardSvc.exe run` 和 `AppLock.exe` 设置相同且唯一的 `APPLOCK_PIPE`、`APPLOCK_DATA` 和 `APPLOCK_ALLOW_DEBUG_CLIENTS=1`。数据目录应为空并与正式配置隔离。调试变量仅在当前终端会话中设置。
 

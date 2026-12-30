@@ -2,16 +2,17 @@
 
 [Home](../README.en.md) · [简体中文](development.md) · [User guide](user-guide.en.md) · [Changelog](../CHANGELOG.md)
 
-This guide follows the current `main` branch. Run commands from the repository root. The [2.0.1 source snapshot](https://github.com/JasonZcl/Lock/tree/8e8896f106d5b00253e91469e2240830749c047f) retains the original release layout. Use its included README when working with that archive.
+This guide follows the `main` branch. Run commands from the repository root.
 
 ## Project structure
 
 | Path | Responsibility |
 | --- | --- |
-| [src/Lock](../src/Lock) | Avalonia desktop app, management windows, tray, menu bar, themes and localization. |
+| [src/Lock](../src/Lock) | Avalonia desktop app, tray, menu bar, themes and localization. |
+| [src/Lock/Views](../src/Lock/Views) | Main window and navigation, with separate directories for [pages](../src/Lock/Views/Pages), [dialogs](../src/Lock/Views/Dialogs) and [shared controls](../src/Lock/Views/Controls). |
 | [src/Lock/Platforms](../src/Lock/Platforms) | Windows service communication and Explorer integration, plus macOS window and directory permissions. |
 | [src/Lock.Core](../src/Lock.Core) | Shared models, configuration storage, authentication, activity logs and IPC protocol. |
-| [src/Lock.Service](../src/Lock.Service) | Windows service for process monitoring, unlock requests and permission recovery. |
+| [src/Lock.Service](../src/Lock.Service) | Windows service startup and lifecycle. [Ipc](../src/Lock.Service/Ipc) handles named pipes and client sessions. [Protection](../src/Lock.Service/Protection) handles process monitoring, unlock requests and permission recovery. |
 | [tests/DesktopTests](../tests/DesktopTests) | Desktop interactions, themes, translations, log pagination and native macOS behavior. |
 | [tests/SecurityTests](../tests/SecurityTests) | Windows pipe, identity, process state and access control tests. |
 | [installer](../installer) | Inno Setup scripts, installer translations and Mac bundle metadata. |
@@ -39,7 +40,7 @@ To exercise the desktop and service binaries together, publish a self-contained 
 .\tools\WindowsSmoke.ps1 -PublishDir .\build\publish\win-x64-self-contained
 ```
 
-The check uses its own named pipe and temporary data. It leaves the installed service untouched. A regular account skips the full permission round trip that requires SYSTEM. `tools/status.py` reads the installed service state. The compatibility entry points `tools/pipe_test.py` and `tools/folder_test.py` both run the isolated Windows test suite.
+The startup check uses its own named pipe and temporary data. It leaves the installed service untouched. Run `tests/SecurityTests` for pipe and folder permission tests. A regular account skips the full lock and restore cycle that requires SYSTEM. `tools/status.py` reads the installed service state.
 
 For manual foreground debugging, use separate shells for `SysGuardSvc.exe run` and `AppLock.exe`. Set the same unique `APPLOCK_PIPE`, empty `APPLOCK_DATA` directory and `APPLOCK_ALLOW_DEBUG_CLIENTS=1` in both shells. Keep these settings local to the test sessions and separate from the installed service.
 

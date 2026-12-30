@@ -7,7 +7,7 @@
     <ItemGroup>
         <ProjectReference Include="../../src/Lock/Lock.csproj" />
         <None Update="WindowProbe.m" CopyToOutputDirectory="PreserveNewest" />
-        <EmbeddedResource Include="../../src/Lock/Views/*.axaml" LogicalName="Views.%(Filename)%(Extension)" />
+        <EmbeddedResource Include="../../src/Lock/Views/**/*.axaml" LogicalName="Views.%(Filename)%(Extension)" />
         <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaVersion)" />
     </ItemGroup>
 </Project>
