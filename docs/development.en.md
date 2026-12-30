@@ -62,7 +62,7 @@ The native window test requires a logged-in graphical session. It launches a dis
 
 Windows and macOS share a [transparent master image](../tools/MakeIcon/applock-master.png). After changing it, run `dotnet run --project tools/MakeIcon -c Release` to generate the desktop, tray, Windows setup and Mac Dock resources. Append `-- build/preview/applock.ico` to generate previews in a separate directory. Regular builds use the checked-in icons.
 
-Run `.\tools\prepare-release.ps1 -WindowsOnly` to build the Windows release in `artifacts/win-x64/<version>/`. Add `-VerifyOnly` to check an existing installer and its matching `.exe.sha256` file. The [release guide](release-automation.md) covers manual publishing and separate cross-platform builds.
+Run `.\tools\prepare-release.ps1 -WindowsOnly` to build the Windows release. Each version has one directory for release assets, `artifacts/<version>/`. Add `-VerifyOnly` to check an existing installer and its matching `.exe.sha256` file. The [release guide](release-automation.md) covers manual publishing and cross-platform builds.
 
 ## Packaging
 
@@ -98,7 +98,7 @@ For cross-builds with [rcodesign](https://github.com/indygreg/apple-platform-rs/
 - Run `python tools/check-repository.py` from a Git checkout to check project references, documentation links, icons, tracked files and release ignore rules.
 - Maintainers can launch [cross-platform verification](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml) manually. A clean Windows runner builds installers from the [pinned 2.0.0 sources](https://github.com/JasonZcl/Lock/tree/c9f1b0cb216a7a7be4ab3c11d73e4ddb0179ae20) and the current checkout. It tests in-place upgrades, service identity, interrupted uninstall and permission restoration. Macs on both architectures build the current app, verify signatures and test native launch. The workflow does not upload any packages.
 - `tools/WindowsLifecycle.ps1` is restricted to fresh GitHub-hosted Windows runners. It performs a real service installation and uninstall.
-- Run `.\tools\update.ps1 -WhatIf` to verify the Windows installer and preview its path. The script checks `artifacts/win-x64/<version>/` first and falls back to `artifacts/<version>/` if that directory is absent. Use `-PackageDirectory` for downloads and `-Version VERSION` for another version. It accepts a matching `.exe.sha256` file or a legacy `AppLock-VERSION-SHA256SUMS.txt` list. If both exist, both must pass. Omit `-WhatIf` to launch the upgrade wizard.
+- Run `.\tools\update.ps1 -WhatIf` to verify the Windows installer in `artifacts/<version>/` and preview its path. Use `-PackageDirectory` for downloads and `-Version VERSION` for another version. It accepts a matching `.exe.sha256` file or a legacy `AppLock-VERSION-SHA256SUMS.txt` list. If both exist, both must pass. Omit `-WhatIf` to launch the upgrade wizard.
 
 ## Contributing
 

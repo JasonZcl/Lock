@@ -13,10 +13,7 @@ if (!$Version) {
 if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw 'Invalid package version' }
 $filename = "AppLock-Setup-$Version.exe"
 if (!$PackageDirectory) {
-    $PackageDirectory = Join-Path $PSScriptRoot "..\artifacts\win-x64\$Version"
-    if (!(Test-Path -LiteralPath $PackageDirectory)) {
-        $PackageDirectory = Join-Path $PSScriptRoot "..\artifacts\$Version"
-    }
+    $PackageDirectory = Join-Path $PSScriptRoot "..\artifacts\$Version"
 }
 if (!(Test-Path -LiteralPath (Join-Path $PackageDirectory $filename) -PathType Leaf)) {
     throw "Download $filename and $filename.sha256 from GitHub Releases, then specify -PackageDirectory."

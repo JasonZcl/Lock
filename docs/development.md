@@ -62,7 +62,7 @@ dotnet run --project tests/DesktopTests -c Release --no-build -- --native-window
 
 Windows 和 macOS 共用一份[透明底原图](../tools/MakeIcon/applock-master.png)。修改后在仓库根目录运行 `dotnet run --project tools/MakeIcon -c Release`，生成桌面端、托盘、Windows 安装程序和 Mac Dock 使用的资源。可在命令末尾添加 `-- build/preview/applock.ico`，先输出预览。常规构建直接使用已提交的图标。
 
-Windows 发行版使用 `.\tools\prepare-release.ps1 -WindowsOnly` 构建，输出到 `artifacts/win-x64/<版本>/`。追加 `-VerifyOnly` 可复核现有安装包和同名 `.exe.sha256` 文件。手动发布流程和独立的跨平台构建方式见[发布指南](release-automation.md)。
+运行 `.\tools\prepare-release.ps1 -WindowsOnly` 构建 Windows 发行版。每个版本的发布附件放在 `artifacts/<版本>/`，追加 `-VerifyOnly` 可复核现有安装包和同名 `.exe.sha256` 文件。手动发布流程和跨平台构建方式见[发布指南](release-automation.md)。
 
 ## 构建分发包
 
@@ -98,7 +98,7 @@ Intel Mac 使用 `osx-x64`。省略 `--rid` 时同时构建两个架构。`--out
 - 运行 `python tools/check-repository.py`，检查工程引用、文档链接、图标、受版本控制的文件和发布附件忽略规则。
 - 维护者可手动启动[跨平台验证](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml)。Windows 测试机从[固定的 2.0.0 源码](https://github.com/JasonZcl/Lock/tree/c9f1b0cb216a7a7be4ab3c11d73e4ddb0179ae20)和当前源码分别构建安装包，在干净环境中验证覆盖升级、服务身份、卸载中断和权限恢复。两种架构的 Mac 分别构建应用，检查签名完整性和原生启动。工作流不上传附件。
 - `tools/WindowsLifecycle.ps1` 仅供全新的 GitHub 托管 Windows 测试机使用。它会实际安装和卸载服务。
-- 运行 `.\tools\update.ps1 -WhatIf` 校验 Windows 安装程序并预览路径。脚本优先读取 `artifacts/win-x64/<版本>/`，目录不存在时查找 `artifacts/<版本>/`。下载的文件可用 `-PackageDirectory` 指定目录，其他版本可用 `-Version 版本号` 指定。脚本支持同名 `.exe.sha256` 和旧版 `AppLock-版本号-SHA256SUMS.txt`。两者都存在时必须同时通过校验。去掉 `-WhatIf` 将启动升级向导。
+- 运行 `.\tools\update.ps1 -WhatIf` 校验 `artifacts/<版本>/` 中的 Windows 安装程序并预览路径。下载的文件可用 `-PackageDirectory` 指定目录，其他版本可用 `-Version 版本号` 指定。脚本支持同名 `.exe.sha256` 和旧版 `AppLock-版本号-SHA256SUMS.txt`。两者都存在时必须同时通过校验。去掉 `-WhatIf` 将启动升级向导。
 
 ## 提交约定
 

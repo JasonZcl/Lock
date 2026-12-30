@@ -11,18 +11,16 @@ $root = (Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $version = ([xml](Get-Content "$root\Directory.Build.props" -Raw -Encoding UTF8)).Project.PropertyGroup.Version
 if ($version -notmatch '^[0-9]+(\.[0-9]+){2,3}$') { throw 'Invalid release version' }
 $artifacts = Join-Path $root 'artifacts'
-$folders = @($artifacts)
+$dir = Join-Path $artifacts $version
 $names = @("AppLock-Setup-$version.exe")
 if ($WindowsOnly) {
-    $folders += Join-Path $artifacts 'win-x64'
     $manifest = "$($names[0]).sha256"
 } else {
     $names += "AppLock-$version-osx-arm64.zip", "AppLock-$version-osx-x64.zip"
     $manifest = "AppLock-$version-SHA256SUMS.txt"
 }
-$dir = Join-Path $folders[-1] $version
 $manifestPath = Join-Path $dir $manifest
-foreach ($path in ($folders + $dir)) {
+foreach ($path in $artifacts, $dir) {
     if (Test-Path -LiteralPath $path) {
         $folder = Get-Item -LiteralPath $path -Force
         if (!$folder.PSIsContainer -or $folder.LinkType) { throw "Expected a regular directory: $path" }

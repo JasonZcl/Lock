@@ -16,7 +16,7 @@
 .\tools\prepare-release.ps1 -WindowsOnly -VerifyOnly
 ```
 
-目录 `artifacts/win-x64/2.0.2/` 中应当只有以下两个文件。
+每个版本的发布附件直接放在 `artifacts/<版本>/`，无需按平台建立子目录。2.0.2 首批发布 Windows 版，`artifacts/2.0.2/` 中应当只有以下两个文件。
 
 | 发布附件 | 用途 |
 | --- | --- |
@@ -50,4 +50,4 @@ git rev-parse HEAD
 
 [GitHub Actions 验证工作流](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml)由维护者手动启动，运行 Windows 安装、升级、卸载恢复和两种 Mac 架构的原生测试，不发布附件。
 
-如需在 Windows 上同时验证两个 Mac 架构，可用 `.\tools\prepare-release.ps1 -Rcodesign 'C:\Tools\rcodesign.exe'`，将示例路径替换为本机工具路径。该流程将三份安装文件和合并校验清单单独存入 `artifacts/<版本>/`，可用 `.\tools\prepare-release.ps1 -VerifyOnly` 复核。Mac 包还需在对应架构上验证启动和权限恢复。签名和公证步骤见[开发指南](development.md#macos-应用包)。
+如需同时构建 Windows 和两种 Mac 架构的安装包，请先归档该版本已有的附件，再运行 `.\tools\prepare-release.ps1 -Rcodesign 'C:\Tools\rcodesign.exe'`，将示例路径替换为本机工具路径。脚本将三份安装文件和合并校验清单写入同一个 `artifacts/<版本>/` 目录。运行 `.\tools\prepare-release.ps1 -VerifyOnly` 可复核这四份文件。Mac 包还需在对应架构上验证启动和权限恢复。签名和公证步骤见[开发指南](development.md#macos-应用包)。

@@ -67,7 +67,8 @@ jobs:
             if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
           }
           ./tools/prepare-release.ps1 -WindowsOnly
-          $candidate = "artifacts/win-x64/$version/AppLock-Setup-$version.exe"
+          $candidate = "artifacts/$version/AppLock-Setup-$version.exe"
+          ./tools/update.ps1 -WhatIf
           powershell.exe -NoProfile -NonInteractive -File ./tools/prepare-release.ps1 -WindowsOnly -VerifyOnly
           if ($LASTEXITCODE) { throw 'Release verification failed under Windows PowerShell' }
           if (git status --porcelain) { throw 'Packaging changed the source checkout' }
