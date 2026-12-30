@@ -1,5 +1,4 @@
 """Read-only checks for the Git checkout. Run with Python 3.10+ from any directory."""
-import hashlib
 import posixpath
 import re
 import struct
@@ -103,44 +102,37 @@ def check_icons(files, errors):
         errors.append(f"Icon validation failed: {exc}")
 
 
-def check_packages(files, errors):
-    for manifest in sorted(f for f in files if f.startswith("dist/") and f.endswith("-SHA256SUMS.txt")):
-        version = PurePosixPath(manifest).name.removeprefix("AppLock-").removesuffix("-SHA256SUMS.txt")
-        expected = {f"AppLock-{version}-{suffix}.zip" for suffix in ("source", "osx-x64", "osx-arm64")}
-        expected.add(f"AppLock-Setup-{version}.exe")
-        for line in (ROOT / manifest).read_text(encoding="ascii").splitlines():
-            digest, _, name = line.partition("  ")
-            if name not in expected or not re.fullmatch("[0-9a-f]{64}", digest):
-                errors.append(f"{manifest} has an invalid or duplicate entry")
-                continue
-            expected.remove(name)
-            path = ROOT / "dist" / name
-            if f"dist/{name}" not in files or not path.is_file() or path.is_symlink():
-                errors.append(f"{manifest} requires a tracked regular file {name}")
-                continue
-            sha = hashlib.sha256()
-            with path.open("rb") as stream:
-                for block in iter(lambda: stream.read(1024 * 1024), b""):
-                    sha.update(block)
-            if sha.hexdigest() != digest:
-                errors.append(f"SHA-256 mismatch for {name}")
-        for name in sorted(expected):
-            errors.append(f"{manifest} is missing {name}")
+def check_release_rules(errors):
+    # Test the default output paths and files copied outside those directories.
+    samples = {
+        "dist/README.md", "artifacts/1.2.3/manifest.txt", "build/packages/output.txt",
+        "AppLock-Setup-1.2.3.exe", "AppLock-1.2.3-osx-arm64.zip",
+        "AppLock-1.2.3-osx-x64.zip", "AppLock-1.2.3-source.zip",
+        "AppLock-1.2.3-SHA256SUMS.txt", "AppLock.app/Contents/Info.plist",
+    }
+    result = subprocess.run(
+        ["git", "check-ignore", "--no-index", "--", *sorted(samples)],
+        cwd=ROOT, text=True, stdout=subprocess.PIPE,
+    )
+    if result.returncode not in (0, 1):
+        result.check_returncode()
+    for name in sorted(samples.difference(result.stdout.splitlines())):
+        errors.append(f"Release output should be ignored by Git: {name}")
 
 
 def main():
     if not (ROOT / ".git").exists():
-        sys.exit("This check requires a Git checkout with the distribution files.")
+        sys.exit("This check requires a Git checkout.")
     files = tracked()
     ignored = tracked("--cached", "--ignored", "--exclude-per-directory=.gitignore")
     errors = [f"Tracked file matches a repository ignore rule: {f}" for f in sorted(ignored)]
     check_projects(files, errors)
     check_links(files, errors)
     check_icons(files, errors)
-    check_packages(files, errors)
+    check_release_rules(errors)
     if errors:
         sys.exit("\n".join(errors))
-    print(f"PASS {len(files)} tracked files, project references, documentation links, app icons and release checksums")
+    print(f"PASS {len(files)} tracked files, project references, documentation links, app icons and release ignore rules")
 
 
 if __name__ == "__main__":

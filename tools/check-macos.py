@@ -1,4 +1,4 @@
-"""Build and launch the current tree, then verify any matching published ZIP on macOS."""
+"""Build and launch the current tree, then check a locally staged release ZIP if present."""
 from pathlib import Path
 import hashlib
 import os
@@ -18,20 +18,20 @@ def main(rid):
     version = ET.parse(ROOT / "Directory.Build.props").findtext("./PropertyGroup/Version")
     name = f"AppLock-{version}-{rid}.zip"
     candidate = ROOT / "build" / "packages" / name
-    published = ROOT / "dist" / name
+    staged = ROOT / "artifacts" / version / name
     command = [sys.executable, ROOT / "tools" / "package-macos.py", "--rid", rid]
     subprocess.run(command, check=True)
     check_launch(candidate)
-    if published.is_file():
+    if staged.is_file():
         digest = hashlib.sha256()
-        with published.open("rb") as stream:
+        with staged.open("rb") as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(block)
-        manifest = published.with_name(f"AppLock-{version}-SHA256SUMS.txt").read_text(encoding="ascii")
+        manifest = staged.with_name(f"AppLock-{version}-SHA256SUMS.txt").read_text(encoding="ascii")
         if f"{digest.hexdigest()}  {name}" not in manifest.splitlines():
-            raise ValueError("Distributed macOS archive checksum mismatch")
-        subprocess.run([*command, "--out", published.parent, "--verify-only"], check=True)
-        check_launch(published)
+            raise ValueError("Staged macOS archive checksum mismatch")
+        subprocess.run([*command, "--out", staged.parent, "--verify-only"], check=True)
+        check_launch(staged)
 
 
 def check_launch(package):

@@ -10,15 +10,15 @@ AppLock 是适用于 Windows 和 macOS 的开源桌面隐私工具。你可以�
 
 **[前往 GitHub Releases](https://github.com/JasonZcl/Lock/releases)** · [2.0.2 版本说明](docs/releases/2.0.2.md)
 
-当前源码版本为 **2.0.2**。请以 Releases 中实际发布的附件为准。若尚无新版附件，可使用以下 **2.0.1 归档版**。
+安装包仅在 GitHub Releases 发布。展开所选版本的 **Assets**，按下表选择文件。下表以 **2.0.2** 为例，实际版本以发布页为准。
 
-| 平台 | 系统要求 | 下载 |
+| 平台 | 系统要求 | 安装文件 |
 | --- | --- | --- |
-| Windows x64 | Windows 10 1809 及以上 | [安装程序 · 49.9 MiB](https://github.com/JasonZcl/Lock/raw/refs/heads/main/dist/AppLock-Setup-2.0.1.exe) |
-| Mac · Apple 芯片 | macOS 14 及以上 | [ARM64 压缩包 · 41.4 MiB](https://github.com/JasonZcl/Lock/raw/refs/heads/main/dist/AppLock-2.0.1-osx-arm64.zip) |
-| Mac · Intel 处理器 | macOS 14 及以上 | [x64 压缩包 · 43.2 MiB](https://github.com/JasonZcl/Lock/raw/refs/heads/main/dist/AppLock-2.0.1-osx-x64.zip) |
+| Windows x64 | Windows 10 1809 及以上 | `AppLock-Setup-2.0.2.exe` |
+| Mac · Apple 芯片 | macOS 14 及以上 | `AppLock-2.0.2-osx-arm64.zip` |
+| Mac · Intel 处理器 | macOS 14 及以上 | `AppLock-2.0.2-osx-x64.zip` |
 
-[SHA-256 校验清单](dist/AppLock-2.0.1-SHA256SUMS.txt) · [2.0.1 源码快照](https://github.com/JasonZcl/Lock/raw/refs/heads/main/dist/AppLock-2.0.1-source.zip) · [跨平台验证记录](https://github.com/JasonZcl/Lock/actions/runs/52475468116)
+同时下载同一版本的 `AppLock-2.0.2-SHA256SUMS.txt`，按照[使用手册](docs/user-guide.md)核对文件。**Source code** 是供开发者使用的源码压缩包。
 
 Windows 安装程序已包含 .NET 运行时，需要管理员权限。Mac 用户可在“关于本机”中查看芯片类型，解压后将 `AppLock.app` 移入“应用程序”。
 

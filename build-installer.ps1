@@ -1,4 +1,4 @@
-﻿# 构建 Windows 安装程序，默认写入 build\packages，保留 dist 中的已发布版本。
+﻿# 构建 Windows 安装程序，默认写入本地 build\packages 目录。
 # 用法：
 #   .\build-installer.ps1                       # 版本号取自 Directory.Build.props 的 <Version>
 #   .\build-installer.ps1 -Version 2.0.2

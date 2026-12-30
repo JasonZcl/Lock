@@ -10,15 +10,15 @@ AppLock is an open-source desktop privacy tool for Windows and macOS. Require a 
 
 **[GitHub Releases](https://github.com/JasonZcl/Lock/releases)** · [2.0.2 release notes](docs/releases/2.0.2.md)
 
-The current source version is **2.0.2**. Check the release page for published builds. If the new files are not available yet, use the **2.0.1 archive** below.
+Installers are distributed exclusively through GitHub Releases. Expand **Assets** for the release you want and choose the file for your platform. The examples below use **2.0.2**. Check the release page for available versions.
 
-| Platform | Minimum system version | Download |
+| Platform | Minimum system version | Installation file |
 | --- | --- | --- |
-| Windows x64 | Windows 10 version 1809 | [Installer · 49.9 MiB](https://github.com/JasonZcl/Lock/raw/refs/heads/main/dist/AppLock-Setup-2.0.1.exe) |
-| Mac with Apple silicon | macOS 14 | [ARM64 ZIP · 41.4 MiB](https://github.com/JasonZcl/Lock/raw/refs/heads/main/dist/AppLock-2.0.1-osx-arm64.zip) |
-| Mac with an Intel processor | macOS 14 | [x64 ZIP · 43.2 MiB](https://github.com/JasonZcl/Lock/raw/refs/heads/main/dist/AppLock-2.0.1-osx-x64.zip) |
+| Windows x64 | Windows 10 version 1809 | `AppLock-Setup-2.0.2.exe` |
+| Mac with Apple silicon | macOS 14 | `AppLock-2.0.2-osx-arm64.zip` |
+| Mac with an Intel processor | macOS 14 | `AppLock-2.0.2-osx-x64.zip` |
 
-[SHA-256 checksums](dist/AppLock-2.0.1-SHA256SUMS.txt) · [2.0.1 source snapshot](https://github.com/JasonZcl/Lock/raw/refs/heads/main/dist/AppLock-2.0.1-source.zip) · [Windows and macOS test results](https://github.com/JasonZcl/Lock/actions/runs/52475468116)
+Download the matching checksum list (`AppLock-2.0.2-SHA256SUMS.txt` for this example) and [verify the file](docs/user-guide.en.md). The **Source code** archives are for developers.
 
 The Windows installer includes the .NET runtime and requires administrator privileges. On a Mac, check the chip or processor in About This Mac. Unzip the matching package and move `AppLock.app` to Applications.
 

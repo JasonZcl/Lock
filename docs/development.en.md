@@ -16,7 +16,6 @@ This guide follows the current `main` branch. Run commands from the repository r
 | [tests/SecurityTests](../tests/SecurityTests) | Windows pipe, identity, process state and access control tests. |
 | [installer](../installer) | Inno Setup scripts, installer translations and Mac bundle metadata. |
 | [tools](../tools) | Build support, signing, upgrades, repository checks and platform verification. |
-| [dist](../dist) | Published installers, source snapshots and checksum lists. |
 | [docs](.) | User guides, development documentation and interface previews. |
 
 [Lock.sln](../Lock.sln) contains three product projects and two test projects. [Directory.Build.props](../Directory.Build.props) defines the product and Avalonia versions. Keep the Windows service name `AppLockService`, executable `SysGuardSvc.exe` and pipe protocol `AppLock.v1` compatible with existing installations.
@@ -64,7 +63,7 @@ Starting with 2.0.2, files for GitHub Releases are prepared locally in `artifact
 
 ## Packaging
 
-Local package builds default to `build/packages/`. Published files stay in `dist/`. When changing versions, check the standalone compiler default in the [Inno Setup script](../installer/AppLock.iss) and update the download instructions.
+Local package builds default to `build/packages/`. Distribute installers and checksums only through [GitHub Releases](https://github.com/JasonZcl/Lock/releases). When changing versions, check the standalone compiler default in the [Inno Setup script](../installer/AppLock.iss) and update the download instructions.
 
 ### Windows installer
 
@@ -85,7 +84,7 @@ python3 tools/package-macos.py --rid osx-arm64
 python3 tools/package-macos.py --verify-only --rid osx-arm64
 ```
 
-Use `osx-x64` for Intel. Omit `--rid` to build both architectures. Set `--out` to choose the build or verification directory. To check the archived ZIPs, run `python3 tools/package-macos.py --verify-only --out dist --version 2.0.1`.
+Use `osx-x64` for Intel. Omit `--rid` to build both architectures. Set `--out` to choose the build or verification directory. To check staged ZIPs, run `python3 tools/package-macos.py --verify-only --out artifacts/2.0.2`. For another version, use its directory and add `--version VERSION`.
 
 The default is ad hoc signing. On macOS, the script runs `codesign --verify --strict --deep` after extraction. For distribution on a Mac, add `--identity "Developer ID Application: …" --notary-profile "keychain-profile"` to submit the signed archive for [Apple notarization](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow). On acceptance, the script staples a ticket and checks the extracted app. Verify an existing ticket with `--verify-only --require-notarization`.
 
@@ -93,10 +92,10 @@ For cross-builds on Windows, use `python tools/package-macos.py --rcodesign <pat
 
 ## Verification and maintenance
 
-- Run `python tools/check-repository.py` from a full Git checkout to check project references, documentation links, tracked files and distribution checksums.
-- Maintainers can launch [cross-platform verification](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml) manually. A clean Windows runner builds the installer, upgrades from 2.0.0 and tests service identity, interrupted uninstall and permission restoration. Macs on both architectures check signatures and startup for the current build and any matching published package.
+- Run `python tools/check-repository.py` from a Git checkout to check project references, documentation links, icons, tracked files and release ignore rules.
+- Maintainers can launch [cross-platform verification](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml) manually. A clean Windows runner builds installers from the [pinned 2.0.0 sources](https://github.com/JasonZcl/Lock/tree/c9f1b0cb216a7a7be4ab3c11d73e4ddb0179ae20) and the current checkout. It tests in-place upgrades, service identity, interrupted uninstall and permission restoration. Macs on both architectures build the current app, verify signatures and test native launch. The workflow does not upload any packages.
 - `tools/WindowsLifecycle.ps1` is restricted to fresh GitHub-hosted Windows runners. It performs a real service installation and uninstall.
-- Run `.\tools\update.ps1 -WhatIf` to validate the current Windows installer in `dist/` or `artifacts/<version>/` and preview its path. Use `-PackageDirectory` for a directory containing both the installer and its checksum list, or `-Version 2.0.1` for the archive. Omit `-WhatIf` to launch the upgrade wizard.
+- Run `.\tools\update.ps1 -WhatIf` to validate the Windows installer in `artifacts/<version>/` and preview its path. For downloads from Releases, use `-PackageDirectory` to specify the folder containing both the installer and its checksum list. Add `-Version VERSION` for a different version. Omit `-WhatIf` to launch the upgrade wizard.
 
 ## Contributing
 

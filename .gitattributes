@@ -14,7 +14,6 @@
 *.py text eol=lf
 *.yml text eol=lf
 *.md text eol=lf
-*-SHA256SUMS.txt text eol=lf
 
 # Windows tools
 *.sln text eol=crlf
@@ -22,13 +21,7 @@
 *.iss text eol=crlf
 *.isl text eol=crlf
 
-# Do not apply text conversion to assets or distribution packages
+# Keep application icons and documentation images binary
 *.ico binary
 *.icns binary
 *.png binary
-*.exe binary
-*.zip binary
-
-# Keep historical installers and nested source ZIPs out of source archives.
-/dist/*.exe export-ignore
-/dist/*.zip export-ignore

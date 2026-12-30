@@ -6,7 +6,7 @@ This guide covers AppLock 2.0.1 and 2.0.2. You can use app protection and folder
 
 ## Installation and file verification
 
-Under **Assets** on [GitHub Releases](https://github.com/JasonZcl/Lock/releases), select your platform and the corresponding `AppLock-VERSION-SHA256SUMS.txt`. If the new release is not available yet, use the [2.0.1 archive](../README.en.md) and its [checksum list](../dist/AppLock-2.0.1-SHA256SUMS.txt).
+Choose a version on [GitHub Releases](https://github.com/JasonZcl/Lock/releases). Under **Assets**, download the [file for your platform](../README.en.md) and `AppLock-VERSION-SHA256SUMS.txt` from the same release. If the version you need is unavailable, wait for the release or [build from source](development.en.md).
 
 The following examples use 2.0.2. Run the command from your download directory, using the filename you downloaded. Compare the full SHA-256 value with the entry for that file in the checksum list. If the values differ, stop and download a fresh copy.
 

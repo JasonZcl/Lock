@@ -1,5 +1,8 @@
 # Only a disposable GitHub-hosted VM. Never run against a developer's installation.
-param([Parameter(Mandatory)][string]$Installer)
+param(
+    [Parameter(Mandatory)][string]$Installer,
+    [Parameter(Mandatory)][string]$Baseline
+)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:APPLOCK_CI_HOST -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
     throw 'This check requires a fresh GitHub-hosted Windows runner.'
@@ -13,13 +16,19 @@ $agent = Join-Path $homeDir 'AppLock.exe'
 $service = Join-Path $homeDir 'SysGuardSvc.exe'
 $uninstaller = Join-Path $homeDir 'unins000.exe'
 $menu = 'HKLM:\SOFTWARE\Classes\Directory\shell\AppLock'
-$baseline = Join-Path $PSScriptRoot '..\dist\AppLock-Setup-2.0.0.exe'
 $securityTests = Join-Path $PSScriptRoot '..\tests\SecurityTests'
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
+$Baseline = (Resolve-Path -LiteralPath $Baseline).Path
 $version = ([xml](Get-Content -Raw "$PSScriptRoot\..\Directory.Build.props")).Project.PropertyGroup.Version
-if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ne 'c0d4569af4c518f3ff602ce1a28a3b7ffbb92e066a25a6007c1820ee18547f9a') {
-    throw 'The upgrade baseline has changed.'
+function Assert-AppLockSetupVersion([string]$Path, [string]$Expected) {
+    $setup = Get-Item -LiteralPath $Path
+    if ($setup.PSIsContainer -or $setup.LinkType -or $setup.VersionInfo.ProductName.Trim() -ne 'AppLock' -or
+        $setup.VersionInfo.ProductVersion.Trim() -ne $Expected) {
+        throw "Expected an AppLock $Expected installer at $Path"
+    }
 }
+Assert-AppLockSetupVersion $Baseline '2.0.0'
+Assert-AppLockSetupVersion $Installer $version
 if ($env:APPLOCK_DATA -or $env:APPLOCK_PIPE -or (Test-Path $dataDir) -or (Test-Path $homeDir) -or
     (Test-Path $menu) -or (Get-Service -Name AppLockService -ErrorAction SilentlyContinue) -or
     (Get-ScheduledTask -TaskName 'AppLock Agent' -ErrorAction SilentlyContinue)) {
@@ -92,7 +101,7 @@ try {
     foreach ($path in $sample, $child, $file, $archive) { $original[$path] = Get-AppLockPermissions $path }
     & dotnet run --project $securityTests -c Release --no-build -- --seed-hosted-folders $root
     if ($LASTEXITCODE -ne 0) { throw 'Fixture setup failed' }
-    Invoke-AppLockSetup $baseline
+    Invoke-AppLockSetup $Baseline
     Assert-AppLockProtected
     $oldProcess = (Get-AppLockServiceRecord).ProcessId
     Invoke-AppLockSetup $Installer

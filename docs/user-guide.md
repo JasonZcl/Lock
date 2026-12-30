@@ -6,7 +6,7 @@
 
 ## 安装与校验
 
-从 [GitHub Releases](https://github.com/JasonZcl/Lock/releases) 的 **Assets** 中选择与电脑匹配的文件及同版本的 `AppLock-版本号-SHA256SUMS.txt`。如果新版尚未发布，可用 [2.0.1 归档版](../README.md)及其[校验清单](../dist/AppLock-2.0.1-SHA256SUMS.txt)。
+在 [GitHub Releases](https://github.com/JasonZcl/Lock/releases) 选择版本，展开 **Assets**，下载[与电脑匹配的安装文件](../README.md)和同一版本的 `AppLock-版本号-SHA256SUMS.txt`。若所需版本尚未发布，可以等待发布或[从源码构建](development.md)。
 
 下方以 2.0.2 为例。请在下载目录中运行命令，按实际版本替换文件名。将完整 SHA-256 与清单中同名文件的值对照。若不一致，请停止安装并重新下载。
 

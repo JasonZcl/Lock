@@ -3,10 +3,25 @@ bin/
 obj/
 /build/
 /artifacts/
+/dist/
 /publish/
 TestResults/
 *.binlog
 *.trx
+
+# Upload release assets to GitHub Releases, even when built outside build/.
+*.exe
+*.msi
+*.msix
+*.msixbundle
+*.app/
+*.dmg
+*.pkg
+*.zip
+*.7z
+*.tar.gz
+*.sha256
+*-SHA256SUMS.txt
 
 # IDE and operating system state
 .idea/

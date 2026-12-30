@@ -1,19 +1,19 @@
 # 更新日志 · Changelog
 
-[简体中文](README.md) · [English](README.en.md) · [发行文件 / Downloads](dist/README.md)
+[简体中文](README.md) · [English](README.en.md) · [发行文件 / Downloads](https://github.com/JasonZcl/Lock/releases)
 
 ## 2.0.2
 
-[版本说明 / Release notes](docs/releases/2.0.2.md) · [GitHub Releases](https://github.com/JasonZcl/Lock/releases)
+[版本说明 / Release notes](docs/releases/2.0.2.md)
 
 - 更新应用、系统托盘和 Windows 安装程序图标。Mac 版增加最高 1024 像素的 Dock 图标。
-- Windows x64 发布目录精简约 100 MiB。新增本地附件构建和校验命令，旧版安装包和下载地址继续保留。
+- Windows x64 发布目录精简约 100 MiB。新增本地附件构建和校验命令，安装包和校验清单统一通过 GitHub Releases 分发。
 - Refreshed desktop, tray and Windows setup icons. The Mac Dock icon now includes a 1024 px image.
-- Reduced the Windows x64 payload by about 100 MiB. Added local packaging and checksum verification for GitHub Releases. Existing download links remain available.
+- Reduced the Windows x64 payload by about 100 MiB. Added local packaging and checksum verification. Installers and checksum lists are now distributed through GitHub Releases.
 
 ## 2.0.1 · 2026-12-29
 
-[版本提交 / Release commit](https://github.com/JasonZcl/Lock/commit/c3512e7cbaa3acac00cd3bfa88a98fa0da872620) · [校验清单 / Checksums](dist/AppLock-2.0.1-SHA256SUMS.txt) · [验证记录 / Test results](https://github.com/JasonZcl/Lock/actions/runs/52475468116)
+[版本源码 / Source](https://github.com/JasonZcl/Lock/tree/8e8896f106d5b00253e91469e2240830749c047f) · [验证记录 / Test results](https://github.com/JasonZcl/Lock/actions/runs/52475468116)
 
 ### 修复与改进
 
@@ -31,7 +31,7 @@
 
 ## 2.0.0 · 2026-12-29
 
-[版本提交 / Release commit](https://github.com/JasonZcl/Lock/commit/b92255f9aa65c75830824bd1aaf24e2fea9d0206) · [校验清单 / Checksums](dist/AppLock-2.0.0-SHA256SUMS.txt)
+[版本源码 / Source](https://github.com/JasonZcl/Lock/tree/c9f1b0cb216a7a7be4ab3c11d73e4ddb0179ae20)
 
 ### 新增功能
 

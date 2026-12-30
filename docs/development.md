@@ -16,7 +16,6 @@
 | [tests/SecurityTests](../tests/SecurityTests) | Windows 管道、身份校验、进程状态和访问权限测试。 |
 | [installer](../installer) | Inno Setup 脚本、安装程序语言文件及 macOS 应用包元数据。 |
 | [tools](../tools) | 构建辅助、签名、升级、仓库检查及平台验证工具。 |
-| [dist](../dist) | 已发布的安装包、源码快照与校验清单。 |
 | [docs](.) | 用户文档、开发文档和界面预览。 |
 
 [Lock.sln](../Lock.sln) 包含三个产品项目和两个测试项目。版本与 Avalonia 依赖版本集中在 [Directory.Build.props](../Directory.Build.props)。Windows 服务名为 `AppLockService`，可执行文件名为 `SysGuardSvc.exe`，管道协议为 `AppLock.v1`。升级时需保持这些标识与历史安装兼容。
@@ -64,7 +63,7 @@ Windows 和 macOS 共用一份[透明底原图](../tools/MakeIcon/applock-master
 
 ## 构建分发包
 
-本地打包默认写入 `build/packages/`。`dist/` 保留已经发布的文件。更新版本时请同步检查 [Inno Setup](../installer/AppLock.iss) 的独立编译默认值和下载说明。
+本地打包默认写入 `build/packages/`。安装包和校验清单只通过 [GitHub Releases](https://github.com/JasonZcl/Lock/releases) 分发。更新版本时请同步检查 [Inno Setup](../installer/AppLock.iss) 的独立编译默认值和下载说明。
 
 ### Windows 安装程序
 
@@ -85,7 +84,7 @@ python3 tools/package-macos.py --rid osx-arm64
 python3 tools/package-macos.py --verify-only --rid osx-arm64
 ```
 
-Intel Mac 使用 `osx-x64`。省略 `--rid` 时同时构建两个架构。`--out` 指定构建或验证目录。验证归档版可用 `python3 tools/package-macos.py --verify-only --out dist --version 2.0.1`。
+Intel Mac 使用 `osx-x64`。省略 `--rid` 时同时构建两个架构。`--out` 指定构建或验证目录。验证本地发布附件可用 `python3 tools/package-macos.py --verify-only --out artifacts/2.0.2`。验证其他版本时，请指定对应目录并加上 `--version 版本号`。
 
 默认使用临时签名。Mac 会在解压后运行 `codesign --verify --strict --deep`。正式签名可在 Mac 上使用 `--identity "Developer ID Application: …" --notary-profile "钥匙串配置名称"`，提交 [Apple 公证](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)。公证通过后脚本会附加票据，并验证解压后的应用。已公证的包可加 `--verify-only --require-notarization` 检查。
 
@@ -93,10 +92,10 @@ Intel Mac 使用 `osx-x64`。省略 `--rid` 时同时构建两个架构。`--out
 
 ## 验证与维护
 
-- 在完整 Git 仓库中运行 `python tools/check-repository.py`，检查工程引用、文档链接、受版本控制的文件和分发包校验值。
-- 维护者可手动启动[跨平台验证](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml)。Windows 测试机构建安装包，在干净环境中从 2.0.0 覆盖升级，验证服务身份、卸载中断和权限恢复。两种架构的 Mac 分别验证当前构建及同版本分发包的签名完整性和启动。
+- 运行 `python tools/check-repository.py`，检查工程引用、文档链接、图标、受版本控制的文件和发布附件忽略规则。
+- 维护者可手动启动[跨平台验证](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml)。Windows 测试机从[固定的 2.0.0 源码](https://github.com/JasonZcl/Lock/tree/c9f1b0cb216a7a7be4ab3c11d73e4ddb0179ae20)和当前源码分别构建安装包，在干净环境中验证覆盖升级、服务身份、卸载中断和权限恢复。两种架构的 Mac 分别构建应用，检查签名完整性和原生启动。工作流不上传附件。
 - `tools/WindowsLifecycle.ps1` 仅供全新的 GitHub 托管 Windows 测试机使用。它会实际安装和卸载服务。
-- 运行 `.\tools\update.ps1 -WhatIf` 可校验当前版本在 `dist/` 或 `artifacts/<版本>/` 中的 Windows 安装程序并预览路径。其他目录用 `-PackageDirectory` 指定，需同时包含安装程序和校验清单。归档版可加 `-Version 2.0.1`。去掉 `-WhatIf` 将启动升级向导。
+- 运行 `.\tools\update.ps1 -WhatIf` 可校验 `artifacts/<版本>/` 中的 Windows 安装程序并预览路径。若从 Releases 下载，请用 `-PackageDirectory` 指定同时包含安装程序和校验清单的目录。其他版本可加 `-Version 版本号`。去掉 `-WhatIf` 将启动升级向导。
 
 ## 提交约定
 

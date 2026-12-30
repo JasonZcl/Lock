@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) · [开发指南](development.md) · [2.0.2 发布正文](releases/2.0.2.md) · [GitHub Releases](https://github.com/JasonZcl/Lock/releases)
 
-安装包随 GitHub Release 分发。Git 保存源码、图标和版本说明。`artifacts/` 存放本机生成的附件，已加入忽略规则。`dist/` 继续保留旧版本，兼容已有下载链接和升级测试。
+安装包和校验清单只通过 GitHub Releases 分发。请将本地生成的附件保存在 `artifacts/<版本>/`，仅提交源码、构建脚本、图标和版本说明。Git 已忽略构建目录、安装文件、压缩包和校验清单。
 
 ## 发布 2.0.2
 

@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Verify tracked files, project paths, documentation and checksums
+      - name: Verify tracked files, project paths, documentation and release ignore rules
         run: python tools/check-repository.py
       - name: Build, test desktop and verify isolated Windows service
         shell: pwsh
@@ -51,7 +51,7 @@ jobs:
             }
           }
           ./tools/WindowsSmoke.ps1 -PublishDir $payload
-      - name: Build the Windows installer and check the distribution
+      - name: Build the Windows installer and preview a checksum-verified upgrade
         if: success() || failure()
         id: installer
         shell: pwsh
@@ -62,29 +62,36 @@ jobs:
             if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
           }
           ./build-installer.ps1 -SelfContained
-          $rebuilt = "build/packages/AppLock-Setup-$version.exe"
-          if (!(Test-Path -LiteralPath $rebuilt) -or (git status --porcelain -- dist)) {
-            throw 'The local build must write to build/packages and leave dist unchanged'
-          }
-          $candidate = "dist/AppLock-Setup-$version.exe"
-          if (Test-Path $candidate) {
-            $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
-            if ((Get-Content "dist/AppLock-$version-SHA256SUMS.txt") -notcontains "$hash  AppLock-Setup-$version.exe") {
-              throw 'Distributed installer checksum mismatch'
-            }
-            ./tools/update.ps1 -WhatIf
-            powershell.exe -NoProfile -NonInteractive -File ./tools/update.ps1 -WhatIf
-            if ($LASTEXITCODE) { throw 'Upgrade preview failed under Windows PowerShell' }
-          } else {
-            $candidate = $rebuilt
-          }
+          $name = "AppLock-Setup-$version.exe"
+          $candidate = "build/packages/$name"
+          $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content -LiteralPath "build/packages/AppLock-$version-SHA256SUMS.txt" -Encoding ascii
+          ./tools/update.ps1 -PackageDirectory build/packages -WhatIf
+          powershell.exe -NoProfile -NonInteractive -File ./tools/update.ps1 -PackageDirectory build/packages -WhatIf
+          if ($LASTEXITCODE) { throw 'Upgrade preview failed under Windows PowerShell' }
+          if (git status --porcelain) { throw 'Packaging changed the source checkout' }
           "APPLOCK_INSTALLER=$candidate" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      - name: Verify SYSTEM protection, failed uninstall, retry and ACL restoration
+      - name: Check out the pinned 2.0.0 sources for the upgrade test
         if: "!cancelled() && steps.installer.outcome == 'success'"
+        id: baseline
+        uses: actions/checkout@v5
+        with:
+          ref: c9f1b0cb216a7a7be4ab3c11d73e4ddb0179ae20
+          persist-credentials: false
+          path: build/baseline-src
+          sparse-checkout: |
+            Lock
+            Lock.Core
+            Lock.Service
+            installer
+      - name: Build 2.0.0 and verify upgrades, SYSTEM protection and uninstall recovery
+        if: "!cancelled() && steps.baseline.outcome == 'success'"
         shell: pwsh
         env:
           APPLOCK_CI_HOST: ${{ runner.environment }}
-        run: ./tools/WindowsLifecycle.ps1 -Installer $env:APPLOCK_INSTALLER
+        run: |
+          ./build/baseline-src/build-installer.ps1 -SelfContained -OutputDirectory build/baseline
+          ./tools/WindowsLifecycle.ps1 -Installer $env:APPLOCK_INSTALLER -Baseline build/baseline/AppLock-Setup-2.0.0.exe
 
   mac:
     name: macOS · ${{ matrix.rid }}
@@ -130,7 +137,7 @@ jobs:
             echo "::error::$(tail -n 14 window.log | tr '\n' ' ')"
             exit 1
           }
-      - name: Build the native bundle and check the distribution
+      - name: Build, verify and launch the native bundle
         if: success() || failure()
         shell: bash
         run: |
@@ -139,4 +146,4 @@ jobs:
             echo "::error::$(tail -n 18 package.log | tr '\n' ' ')"
             exit 1
           }
-          test -z "$(git status --porcelain -- dist)"
+          test -z "$(git status --porcelain)"
