@@ -15,6 +15,7 @@ This guide follows the `main` branch. Run commands from the repository root.
 | [src/Lock.Service](../src/Lock.Service) | Windows service startup and lifecycle. [Ipc](../src/Lock.Service/Ipc) handles named pipes and client sessions. [Protection](../src/Lock.Service/Protection) handles process monitoring, unlock requests and permission recovery. |
 | [tests/DesktopTests](../tests/DesktopTests) | Desktop interactions, themes, translations, log pagination and native macOS behavior. |
 | [tests/SecurityTests](../tests/SecurityTests) | Windows pipe, identity, process state and access control tests. |
+| [tests/ReleaseTests](../tests/ReleaseTests) | Installer checksum validation, compatibility and error handling. |
 | [installer](../installer) | Inno Setup scripts, installer translations and Mac bundle metadata. |
 | [tools](../tools) | Build support, signing, upgrades, repository checks and platform verification. |
 | [docs](.) | User guides, development documentation and interface previews. |
@@ -31,6 +32,7 @@ Use the .NET 10 SDK. The Python scripts require Python 3.10 or later. Building a
 dotnet build Lock.sln -c Release -warnaserror
 dotnet run --project tests/DesktopTests -c Release --no-build -- build/screens
 dotnet run --project tests/SecurityTests -c Release --no-build
+.\tests\ReleaseTests\WindowsChecksums.ps1
 ```
 
 To exercise the desktop and service binaries together, publish a self-contained directory and run the isolated startup check.
@@ -60,7 +62,7 @@ The native window test requires a logged-in graphical session. It launches a dis
 
 Windows and macOS share a [transparent master image](../tools/MakeIcon/applock-master.png). After changing it, run `dotnet run --project tools/MakeIcon -c Release` to generate the desktop, tray, Windows setup and Mac Dock resources. Append `-- build/preview/applock.ico` to generate previews in a separate directory. Regular builds use the checked-in icons.
 
-Starting with 2.0.2, files for GitHub Releases are prepared locally in `artifacts/<version>/`. See the [release guide](release-automation.md) for the manual workflow. Verify the local files with `.\tools\prepare-release.ps1 -VerifyOnly`.
+Run `.\tools\prepare-release.ps1 -WindowsOnly` to build the Windows release in `artifacts/win-x64/<version>/`. Add `-VerifyOnly` to check an existing installer and its matching `.exe.sha256` file. The [release guide](release-automation.md) covers manual publishing and separate cross-platform builds.
 
 ## Packaging
 
@@ -89,14 +91,14 @@ Use `osx-x64` for Intel. Omit `--rid` to build both architectures. Set `--out` t
 
 The default is ad hoc signing. On macOS, the script runs `codesign --verify --strict --deep` after extraction. For distribution on a Mac, add `--identity "Developer ID Application: …" --notary-profile "keychain-profile"` to submit the signed archive for [Apple notarization](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow). On acceptance, the script staples a ticket and checks the extracted app. Verify an existing ticket with `--verify-only --require-notarization`.
 
-For cross-builds on Windows, use `python tools/package-macos.py --rcodesign <path-to-rcodesign.exe>`. Version 2.0.1 used [rcodesign](https://github.com/indygreg/apple-platform-rs/releases) 0.29.0. Verify the cross-built packages on native Mac hosts before distribution.
+For cross-builds with [rcodesign](https://github.com/indygreg/apple-platform-rs/releases) on Windows, use `python tools/package-macos.py --rcodesign <path-to-rcodesign.exe>`. Test startup on each target Mac architecture before distribution.
 
 ## Verification and maintenance
 
 - Run `python tools/check-repository.py` from a Git checkout to check project references, documentation links, icons, tracked files and release ignore rules.
 - Maintainers can launch [cross-platform verification](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml) manually. A clean Windows runner builds installers from the [pinned 2.0.0 sources](https://github.com/JasonZcl/Lock/tree/c9f1b0cb216a7a7be4ab3c11d73e4ddb0179ae20) and the current checkout. It tests in-place upgrades, service identity, interrupted uninstall and permission restoration. Macs on both architectures build the current app, verify signatures and test native launch. The workflow does not upload any packages.
 - `tools/WindowsLifecycle.ps1` is restricted to fresh GitHub-hosted Windows runners. It performs a real service installation and uninstall.
-- Run `.\tools\update.ps1 -WhatIf` to validate the Windows installer in `artifacts/<version>/` and preview its path. For downloads from Releases, use `-PackageDirectory` to specify the folder containing both the installer and its checksum list. Add `-Version VERSION` for a different version. Omit `-WhatIf` to launch the upgrade wizard.
+- Run `.\tools\update.ps1 -WhatIf` to verify the Windows installer and preview its path. The script checks `artifacts/win-x64/<version>/` first and falls back to `artifacts/<version>/` if that directory is absent. Use `-PackageDirectory` for downloads and `-Version VERSION` for another version. It accepts a matching `.exe.sha256` file or a legacy `AppLock-VERSION-SHA256SUMS.txt` list. If both exist, both must pass. Omit `-WhatIf` to launch the upgrade wizard.
 
 ## Contributing
 

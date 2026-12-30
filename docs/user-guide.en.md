@@ -6,29 +6,27 @@ This guide covers AppLock 2.0.1 and 2.0.2. You can use app protection and folder
 
 ## Installation and file verification
 
-Choose a version on [GitHub Releases](https://github.com/JasonZcl/Lock/releases). Under **Assets**, download the [file for your platform](../README.en.md) and `AppLock-VERSION-SHA256SUMS.txt` from the same release. If the version you need is unavailable, wait for the release or [build from source](development.en.md).
-
-The following examples use 2.0.2. Run the command from your download directory, using the filename you downloaded. Compare the full SHA-256 value with the entry for that file in the checksum list. If the values differ, stop and download a fresh copy.
-
 **Windows x64**
 
+Under **Assets** on [GitHub Releases](https://github.com/JasonZcl/Lock/releases), download `AppLock-Setup-2.0.2.exe` and `AppLock-Setup-2.0.2.exe.sha256` to the same folder. Open PowerShell in that folder and run the following commands.
+
 ```powershell
-Get-FileHash .\AppLock-Setup-2.0.2.exe -Algorithm SHA256
+& {
+    $file = 'AppLock-Setup-2.0.2.exe'
+    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
+    $expected = Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop
+    if ($expected.Trim() -eq "$hash  $file") { 'SHA-256 verified' }
+    else { throw 'SHA-256 mismatch. Download both files again.' }
+}
 ```
 
-Run the installer with administrator privileges. It registers `AppLockService`, a tray task at sign-in and a File Explorer menu. On Windows 11, select **Show more options** to find the menu.
+Run the installer with administrator privileges only after verification succeeds. The installer is unsigned. A checksum verifies file contents but cannot establish the publisher's identity. Setup registers `AppLockService`, a tray task at sign-in and a File Explorer menu. On Windows 11, select **Show more options** to find the menu.
 
 **macOS**
 
-Check the chip or processor in About This Mac. Apple silicon uses `arm64`. For an Intel processor, replace `arm64` with `x64` in the following command.
+The initial 2.0.2 release includes Windows files only. If no Mac package is listed, [build from source](development.en.md#mac-app-bundles). Check About This Mac and choose `osx-arm64` for Apple silicon or `osx-x64` for Intel.
 
-```sh
-shasum -a 256 AppLock-2.0.2-osx-arm64.zip
-```
-
-Unzip the package on the Mac and move `AppLock.app` to Applications. To start AppLock automatically, add it to Login Items in System Settings.
-
-**Signing status.** The Windows installer has no publisher signature. Both Mac packages use ad hoc signatures and lack Developer ID signing and Apple notarization. Checksums verify file contents. They cannot establish the publisher’s identity. If your operating system blocks launch, you can [build locally](development.en.md).
+Unzip the package and move `AppLock.app` to Applications. Local builds use ad hoc signing by default and lack Apple notarization. To start AppLock automatically, add it to Login Items in System Settings.
 
 ## First use
 
@@ -94,7 +92,7 @@ Rule switches, match modes, language and appearance save automatically. Select *
 
 ## Upgrades and removal
 
-**Upgrading on Windows.** Before upgrading from 1.x or 2.0.0, save your work, back up important files and locate your recovery key. Quit the tray app and install over the previous version in the same directory. AppLock keeps existing credentials and rules. If prompted about an older folder rule, unlock and relock that folder.
+**Upgrading on Windows.** Before upgrading, save your work, back up important files and locate your recovery key. Quit the tray app and install over the previous version in the same directory. AppLock keeps existing credentials and rules. If prompted about an older folder rule, unlock and relock that folder.
 
 **Uninstalling on Windows.** Quit the tray app and uninstall AppLock from Installed apps. The uninstaller attempts to restore folder permissions. If it fails, keep the installation and configuration intact, correct the drive or path issue and retry. Keeping data retains password verification records, rules and logs.
 

@@ -6,29 +6,27 @@
 
 ## 安装与校验
 
-在 [GitHub Releases](https://github.com/JasonZcl/Lock/releases) 选择版本，展开 **Assets**，下载[与电脑匹配的安装文件](../README.md)和同一版本的 `AppLock-版本号-SHA256SUMS.txt`。若所需版本尚未发布，可以等待发布或[从源码构建](development.md)。
-
-下方以 2.0.2 为例。请在下载目录中运行命令，按实际版本替换文件名。将完整 SHA-256 与清单中同名文件的值对照。若不一致，请停止安装并重新下载。
-
 **Windows x64**
 
+在 [GitHub Releases](https://github.com/JasonZcl/Lock/releases) 的 **Assets** 中下载 `AppLock-Setup-2.0.2.exe` 和 `AppLock-Setup-2.0.2.exe.sha256`，将两个文件放在同一目录。打开该目录的 PowerShell，运行以下命令。
+
 ```powershell
-Get-FileHash .\AppLock-Setup-2.0.2.exe -Algorithm SHA256
+& {
+    $file = 'AppLock-Setup-2.0.2.exe'
+    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
+    $expected = Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop
+    if ($expected.Trim() -eq "$hash  $file") { 'SHA-256 校验通过' }
+    else { throw 'SHA-256 校验失败，请重新下载两个文件。' }
+}
 ```
 
-运行向导并批准管理员权限请求。安装程序会注册 `AppLockService`、登录时启动的托盘任务和资源管理器菜单。Windows 11 的右键入口可能位于“显示更多选项”中。
+校验成功后再运行安装向导。安装程序未做发行商签名，校验值只能核对文件内容，无法证明发行商身份。安装需要管理员权限，会注册 `AppLockService`、登录时启动的托盘任务和资源管理器菜单。Windows 11 的右键入口可能位于“显示更多选项”中。
 
 **macOS**
 
-在“关于本机”查看芯片或处理器。Apple 芯片使用 `arm64`，Intel 处理器使用 `x64`。以 Apple 芯片版为例，Intel 用户请将文件名中的 `arm64` 换成 `x64`。
+2.0.2 首批附件仅适用于 Windows。若发布页尚无 Mac 安装包，可按[开发指南](development.md#macos-应用包)从源码构建。在“关于本机”查看芯片类型，Apple 芯片使用 `osx-arm64`，Intel 处理器使用 `osx-x64`。
 
-```sh
-shasum -a 256 AppLock-2.0.2-osx-arm64.zip
-```
-
-在 Mac 上解压，将 `AppLock.app` 放入“应用程序”。需要自动启动时，在系统设置的“登录项”中添加 AppLock。
-
-**签名状态**　Windows 安装包未做发行商签名。两个 Mac 包均为临时签名，未使用 Developer ID，也未获 Apple 公证。校验值可用于核对文件内容，无法证明发行商身份。若系统阻止打开，可按照[构建步骤](development.md)在本机编译。
+解压后将 `AppLock.app` 移入“应用程序”。本地构建默认使用临时签名，未经 Apple 公证。需要自动启动时，在系统设置的“登录项”中添加 AppLock。
 
 ## 首次设置
 
@@ -94,7 +92,7 @@ shasum -a 256 AppLock-2.0.2-osx-arm64.zip
 
 ## 升级与卸载
 
-**Windows 升级**　从 1.x 或 2.0.0 升级前，请保存工作、备份重要文件并确认恢复密钥可用。退出旧托盘程序，在原目录覆盖安装。已有密码和规则会保留。遇到旧版文件夹规则提示时，先解锁再重新锁定。
+**Windows 升级**　升级前，请保存工作、备份重要文件并确认恢复密钥可用。退出旧托盘程序，在原目录覆盖安装。已有密码和规则会保留。遇到旧版文件夹规则提示时，先解锁再重新锁定。
 
 **Windows 卸载**　退出托盘，在“已安装的应用”中卸载。程序会尝试恢复文件夹权限。如果失败，请保留安装目录及配置，解决路径或磁盘问题后重试。选择保留数据会保留密码验证信息、规则和日志。
 

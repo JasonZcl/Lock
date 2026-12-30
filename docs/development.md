@@ -15,6 +15,7 @@
 | [src/Lock.Service](../src/Lock.Service) | Windows 服务入口和生命周期管理。[Ipc](../src/Lock.Service/Ipc) 负责管道与客户端会话，[Protection](../src/Lock.Service/Protection) 负责进程监控、解锁请求和目录权限恢复。 |
 | [tests/DesktopTests](../tests/DesktopTests) | 桌面交互、主题、翻译、日志分页和 macOS 原生行为验证。 |
 | [tests/SecurityTests](../tests/SecurityTests) | Windows 管道、身份校验、进程状态和访问权限测试。 |
+| [tests/ReleaseTests](../tests/ReleaseTests) | 安装包与校验文件的匹配、兼容和异常处理测试。 |
 | [installer](../installer) | Inno Setup 脚本、安装程序语言文件及 macOS 应用包元数据。 |
 | [tools](../tools) | 构建辅助、签名、升级、仓库检查及平台验证工具。 |
 | [docs](.) | 用户文档、开发文档和界面预览。 |
@@ -31,6 +32,7 @@
 dotnet build Lock.sln -c Release -warnaserror
 dotnet run --project tests/DesktopTests -c Release --no-build -- build/screens
 dotnet run --project tests/SecurityTests -c Release --no-build
+.\tests\ReleaseTests\WindowsChecksums.ps1
 ```
 
 需要运行独立的桌面端和服务时，先生成自包含目录，再执行隔离的启动测试。
@@ -60,7 +62,7 @@ dotnet run --project tests/DesktopTests -c Release --no-build -- --native-window
 
 Windows 和 macOS 共用一份[透明底原图](../tools/MakeIcon/applock-master.png)。修改后在仓库根目录运行 `dotnet run --project tools/MakeIcon -c Release`，生成桌面端、托盘、Windows 安装程序和 Mac Dock 使用的资源。可在命令末尾添加 `-- build/preview/applock.ico`，先输出预览。常规构建直接使用已提交的图标。
 
-从 2.0.2 起，供 GitHub Releases 上传的附件放在本地 `artifacts/<版本>/`。构建命令和手动发布流程见[发布指南](release-automation.md)。复核本地附件可运行 `.\tools\prepare-release.ps1 -VerifyOnly`。
+Windows 发行版使用 `.\tools\prepare-release.ps1 -WindowsOnly` 构建，输出到 `artifacts/win-x64/<版本>/`。追加 `-VerifyOnly` 可复核现有安装包和同名 `.exe.sha256` 文件。手动发布流程和独立的跨平台构建方式见[发布指南](release-automation.md)。
 
 ## 构建分发包
 
@@ -89,14 +91,14 @@ Intel Mac 使用 `osx-x64`。省略 `--rid` 时同时构建两个架构。`--out
 
 默认使用临时签名。Mac 会在解压后运行 `codesign --verify --strict --deep`。正式签名可在 Mac 上使用 `--identity "Developer ID Application: …" --notary-profile "钥匙串配置名称"`，提交 [Apple 公证](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)。公证通过后脚本会附加票据，并验证解压后的应用。已公证的包可加 `--verify-only --require-notarization` 检查。
 
-在 Windows 交叉构建时，使用 `python tools/package-macos.py --rcodesign <rcodesign.exe路径>`。2.0.1 使用 [rcodesign](https://github.com/indygreg/apple-platform-rs/releases) 0.29.0。交叉构建后的完整性检查无法代替 Mac 上的原生启动验证。
+在 Windows 上使用 [rcodesign](https://github.com/indygreg/apple-platform-rs/releases) 交叉构建时，运行 `python tools/package-macos.py --rcodesign <rcodesign.exe路径>`。完成完整性检查后，仍要在对应架构的 Mac 上验证启动行为。
 
 ## 验证与维护
 
 - 运行 `python tools/check-repository.py`，检查工程引用、文档链接、图标、受版本控制的文件和发布附件忽略规则。
 - 维护者可手动启动[跨平台验证](https://github.com/JasonZcl/Lock/actions/workflows/verify-release.yml)。Windows 测试机从[固定的 2.0.0 源码](https://github.com/JasonZcl/Lock/tree/c9f1b0cb216a7a7be4ab3c11d73e4ddb0179ae20)和当前源码分别构建安装包，在干净环境中验证覆盖升级、服务身份、卸载中断和权限恢复。两种架构的 Mac 分别构建应用，检查签名完整性和原生启动。工作流不上传附件。
 - `tools/WindowsLifecycle.ps1` 仅供全新的 GitHub 托管 Windows 测试机使用。它会实际安装和卸载服务。
-- 运行 `.\tools\update.ps1 -WhatIf` 可校验 `artifacts/<版本>/` 中的 Windows 安装程序并预览路径。若从 Releases 下载，请用 `-PackageDirectory` 指定同时包含安装程序和校验清单的目录。其他版本可加 `-Version 版本号`。去掉 `-WhatIf` 将启动升级向导。
+- 运行 `.\tools\update.ps1 -WhatIf` 校验 Windows 安装程序并预览路径。脚本优先读取 `artifacts/win-x64/<版本>/`，目录不存在时查找 `artifacts/<版本>/`。下载的文件可用 `-PackageDirectory` 指定目录，其他版本可用 `-Version 版本号` 指定。脚本支持同名 `.exe.sha256` 和旧版 `AppLock-版本号-SHA256SUMS.txt`。两者都存在时必须同时通过校验。去掉 `-WhatIf` 将启动升级向导。
 
 ## 提交约定
 

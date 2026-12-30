@@ -8,22 +8,18 @@ AppLock is an open-source desktop privacy tool for Windows and macOS. Require a 
 
 ## Downloads
 
-**[GitHub Releases](https://github.com/JasonZcl/Lock/releases)** · [2.0.2 release notes](docs/releases/2.0.2.md)
+**[Download on GitHub Releases](https://github.com/JasonZcl/Lock/releases)** · [2.0.2 release notes](docs/releases/2.0.2.md) · [Installation and verification](docs/user-guide.en.md#installation-and-file-verification)
 
-Installers are distributed exclusively through GitHub Releases. Expand **Assets** for the release you want and choose the file for your platform. The examples below use **2.0.2**. Check the release page for available versions.
+**AppLock 2.0.2 is rolling out first on Windows x64.** It requires Windows 10 version 1809 or later. Expand **Assets** on the release page and save both files in the same folder.
 
-| Platform | Minimum system version | Installation file |
-| --- | --- | --- |
-| Windows x64 | Windows 10 version 1809 | `AppLock-Setup-2.0.2.exe` |
-| Mac with Apple silicon | macOS 14 | `AppLock-2.0.2-osx-arm64.zip` |
-| Mac with an Intel processor | macOS 14 | `AppLock-2.0.2-osx-x64.zip` |
+| File | Purpose |
+| --- | --- |
+| `AppLock-Setup-2.0.2.exe` | Windows installer with the .NET runtime included. |
+| `AppLock-Setup-2.0.2.exe.sha256` | SHA-256 checksum for the installer. |
 
-Download the matching checksum list (`AppLock-2.0.2-SHA256SUMS.txt` for this example) and [verify the file](docs/user-guide.en.md). The **Source code** archives are for developers.
+The installer has no publisher signature. Check the download source and verify the checksum before installing with administrator privileges.
 
-The Windows installer includes the .NET runtime and requires administrator privileges. On a Mac, check the chip or processor in About This Mac. Unzip the matching package and move `AppLock.app` to Applications.
-
-> [!IMPORTANT]
-> The Windows installer has no publisher signature. The Mac builds use ad hoc signatures and have not been notarized by Apple. Your operating system may block launch. Verify the source and checksum before installing, or [build from source](docs/development.en.md).
+**On Mac**, AppLock supports Apple silicon and Intel processors running macOS 14 or later. If no Mac package is listed for this release, you can [build from source](docs/development.en.md#mac-app-bundles).
 
 ## How protection works
 
@@ -42,12 +38,12 @@ The Windows installer includes the .NET runtime and requires administrator privi
 
 ## Upgrades and removal
 
-- **Windows upgrades.** To upgrade from 1.x or 2.0.0, save your work, quit the tray app and install the new version in the existing directory. Keep the previous installation and configuration in place.
+- **Windows upgrades.** Save your work, quit the tray app and install the new version in the existing directory. Keep the previous installation and configuration in place.
 - **Removing AppLock on macOS.** Remove all managed folders in AppLock and verify access before deleting the app. Deleting the app alone leaves folder permissions in place.
 - **If permission recovery fails**, keep the app, settings and recovery records. Reconnect the original drive or restore the original path, then retry. See the [user guide](docs/user-guide.en.md) for details.
 
 ## Development and license
 
-AppLock uses C#, .NET 10 and Avalonia. Application and service code lives in [src](src). Test projects live in [tests](tests). The [development guide](docs/development.en.md) covers project structure, builds, packaging and verification.
+AppLock uses C#, .NET 10 and Avalonia. Application and service code lives in [src](src). Test projects live in [tests](tests). See the [development guide](docs/development.en.md) for builds and tests and the [release guide in Chinese](docs/release-automation.md) for publishing.
 
 AppLock is distributed under the [MIT License](LICENSE).

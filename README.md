@@ -1,29 +1,25 @@
 <img src="src/Lock/Assets/applock.png" alt="" width="80" height="80">
 
-# AppLock 应用锁
+# AppLock 应用与文件夹锁
 
 **简体中文** · [English](README.en.md)　|　[使用手册](docs/user-guide.md) · [开发指南](docs/development.md) · [更新日志](CHANGELOG.md)
 
-AppLock 是适用于 Windows 和 macOS 的开源桌面隐私工具。你可以为指定应用设置密码验证，临时解锁文件夹并设置自动重锁时间，也可以在本机查看访问记录。界面支持简体中文和英文，外观可选浅色、深色或跟随系统。
+AppLock 是一款适用于 Windows 和 macOS 的开源桌面隐私工具。你可以为指定应用设置密码验证，临时解锁文件夹并设置自动重锁时间，在本机查看访问记录。界面支持简体中文和英文，外观可选浅色、深色或跟随系统。
 
 ## 下载与安装
 
-**[前往 GitHub Releases](https://github.com/JasonZcl/Lock/releases)** · [2.0.2 版本说明](docs/releases/2.0.2.md)
+**[在 GitHub Releases 下载](https://github.com/JasonZcl/Lock/releases)** · [2.0.2 版本说明](docs/releases/2.0.2.md) · [安装与校验](docs/user-guide.md#安装与校验)
 
-安装包仅在 GitHub Releases 发布。展开所选版本的 **Assets**，按下表选择文件。下表以 **2.0.2** 为例，实际版本以发布页为准。
+**2.0.2 首批提供 Windows x64 安装包**，支持 Windows 10 1809 及以上版本。展开该版本的 **Assets**，将以下两个文件下载到同一目录。
 
-| 平台 | 系统要求 | 安装文件 |
-| --- | --- | --- |
-| Windows x64 | Windows 10 1809 及以上 | `AppLock-Setup-2.0.2.exe` |
-| Mac · Apple 芯片 | macOS 14 及以上 | `AppLock-2.0.2-osx-arm64.zip` |
-| Mac · Intel 处理器 | macOS 14 及以上 | `AppLock-2.0.2-osx-x64.zip` |
+| 文件 | 用途 |
+| --- | --- |
+| `AppLock-Setup-2.0.2.exe` | Windows 安装程序，内含 .NET 运行时。 |
+| `AppLock-Setup-2.0.2.exe.sha256` | 安装程序的 SHA-256 校验值。 |
 
-同时下载同一版本的 `AppLock-2.0.2-SHA256SUMS.txt`，按照[使用手册](docs/user-guide.md)核对文件。**Source code** 是供开发者使用的源码压缩包。
+安装程序尚无发行商签名。请核对下载来源和校验值，再以管理员权限安装。
 
-Windows 安装程序已包含 .NET 运行时，需要管理员权限。Mac 用户可在“关于本机”中查看芯片类型，解压后将 `AppLock.app` 移入“应用程序”。
-
-> [!IMPORTANT]
-> Windows 安装程序尚无发行商签名。Mac 版本使用临时签名，未经 Apple 公证，系统可能阻止启动。安装前请核对来源和校验值，也可按照[开发指南](docs/development.md)从源码构建。
+**Mac 用户**可在搭载 Apple 芯片或 Intel 处理器的 Mac 上使用 AppLock，需要 macOS 14 或更高版本。若发布页尚无 Mac 安装包，可按[开发指南](docs/development.md#macos-应用包)从源码构建。
 
 ## 保护方式
 
@@ -42,7 +38,7 @@ Windows 安装程序已包含 .NET 运行时，需要管理员权限。Mac 用�
 
 ## 升级与卸载
 
-- **Windows 覆盖升级**　从 1.x 或 2.0.0 升级时，先保存工作并退出旧托盘程序，再将新版安装到原目录。无需先卸载，也无需删除配置。
+- **Windows 覆盖升级**　先保存工作并退出旧托盘程序，再将新版安装到原目录。无需先卸载，也无需删除配置。
 - **macOS 卸载**　请先在 AppLock 中移除所有受保护文件夹，确认可以正常访问后再删除应用。直接删除应用不会恢复文件夹权限。
 - **权限恢复失败**　保留程序、配置及恢复记录，确认原磁盘和路径可用后重试。详细步骤见[使用手册](docs/user-guide.md)。
 

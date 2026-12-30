@@ -2,14 +2,21 @@
 
 [简体中文](README.md) · [English](README.en.md) · [发行文件 / Downloads](https://github.com/JasonZcl/Lock/releases)
 
-## 2.0.2
+## 2.0.2 · Windows x64
 
 [版本说明 / Release notes](docs/releases/2.0.2.md)
 
-- 更新应用、系统托盘和 Windows 安装程序图标。Mac 版增加最高 1024 像素的 Dock 图标。
-- Windows x64 发布目录精简约 100 MiB。新增本地附件构建和校验命令，安装包和校验清单统一通过 GitHub Releases 分发。
-- Refreshed desktop, tray and Windows setup icons. The Mac Dock icon now includes a 1024 px image.
-- Reduced the Windows x64 payload by about 100 MiB. Added local packaging and checksum verification. Installers and checksum lists are now distributed through GitHub Releases.
+### 更新内容
+
+- 更新桌面端、系统托盘和 Windows 安装向导的图标，精简随程序分发的调试文件。
+- 首批发布 Windows x64 安装程序及同名 `.exe.sha256` 校验文件。升级工具兼容旧版校验清单。
+- 按界面组件和服务职责整理源码，新增打包前的隔离启动检查与校验文件测试。
+
+### Changes
+
+- Updated the desktop, tray and Windows setup icons and removed unnecessary debug files from the Windows build.
+- Paired the Windows x64 installer with its own `.exe.sha256` file. The upgrade tool also accepts older checksum lists.
+- Grouped views and service code by responsibility. The Windows release process now tests startup before packaging and checks the installer against its checksum file.
 
 ## 2.0.1 · 2026-12-29
 
