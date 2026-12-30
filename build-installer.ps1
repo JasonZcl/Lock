@@ -6,6 +6,7 @@
 param(
     [string]$Version,
     [switch]$SelfContained,
+    [switch]$VerifyStartup,
     [string]$SigningThumbprint,
     [string]$TimestampUrl,
     [string]$OutputDirectory
@@ -47,6 +48,9 @@ New-Item -ItemType Directory -Path $source | Out-Null
 try {
     & "$root\publish.ps1" -SelfContained:$SelfContained -OutDir $source -Version $Version
     if ($LASTEXITCODE -ne 0) { throw "发布失败" }
+    if ($VerifyStartup) {
+        & "$root\tools\WindowsSmoke.ps1" -PublishDir $source
+    }
 
     Write-Host "==> 编译安装包" -ForegroundColor Cyan
     New-Item -ItemType Directory -Force -Path $dist | Out-Null

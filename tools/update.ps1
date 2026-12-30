@@ -13,12 +13,16 @@ if (!$Version) {
 if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw 'Invalid package version' }
 $filename = "AppLock-Setup-$Version.exe"
 if (!$PackageDirectory) {
-    $PackageDirectory = Join-Path $PSScriptRoot "..\artifacts\$Version"
+    $PackageDirectory = Join-Path $PSScriptRoot "..\artifacts\win-x64\$Version"
+    if (!(Test-Path -LiteralPath $PackageDirectory)) {
+        $PackageDirectory = Join-Path $PSScriptRoot "..\artifacts\$Version"
+    }
 }
 if (!(Test-Path -LiteralPath (Join-Path $PackageDirectory $filename) -PathType Leaf)) {
-    throw "Download $filename and its SHA-256 list from GitHub Releases, then specify -PackageDirectory."
+    throw "Download $filename and $filename.sha256 from GitHub Releases, then specify -PackageDirectory."
 }
 $installer = Get-Item -LiteralPath (Join-Path $PackageDirectory $filename)
+$sidecar = Join-Path $PackageDirectory "$filename.sha256"
 $manifest = Join-Path $PackageDirectory "AppLock-$Version-SHA256SUMS.txt"
 if ($installer.LinkType -or $installer.PSIsContainer) { throw 'Expected a regular installer file.' }
 $options = @{ FilePath = $installer.FullName; PassThru = $true }
@@ -31,9 +35,22 @@ if ($InstallDir) {
 $stream = [IO.File]::OpenRead($installer.FullName)
 try {
     $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash
-    if (!$hash -or (Get-Content -LiteralPath $manifest -Encoding ASCII) -notcontains "$hash  $filename") {
-        throw 'AppLock installer checksum mismatch. Download the installer and checksum list from the same release.'
+    # When both formats exist, require them to agree before launching the wizard.
+    $verified = $false
+    foreach ($path in $sidecar,$manifest) {
+        if (!(Test-Path -LiteralPath $path)) { continue }
+        $file = Get-Item -LiteralPath $path -Force
+        if ($file.PSIsContainer -or $file.LinkType) { throw "Expected a regular checksum file: $path" }
+        $entries = @(Get-Content -LiteralPath $path -Encoding ASCII)
+        if ($path -eq $manifest) {
+            $entries = @($entries | Where-Object { $_.EndsWith("  $filename", [StringComparison]::OrdinalIgnoreCase) })
+        }
+        if (!$hash -or $entries.Count -ne 1 -or $entries[0] -ne "$hash  $filename") {
+            throw "AppLock installer checksum mismatch in $path. Download both files from the same release."
+        }
+        $verified = $true
     }
+    if (!$verified) { throw "Missing checksum. Download $filename.sha256 from the same release." }
     if (!$PSCmdlet.ShouldProcess($installer.FullName, 'Open the verified AppLock upgrade wizard')) { return }
     $setup = Start-Process @options
 }

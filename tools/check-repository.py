@@ -106,7 +106,7 @@ def check_release_rules(errors):
     # Test the default output paths and files copied outside those directories.
     samples = {
         "dist/README.md", "artifacts/1.2.3/manifest.txt", "build/packages/output.txt",
-        "AppLock-Setup-1.2.3.exe", "AppLock-1.2.3-osx-arm64.zip",
+        "AppLock-Setup-1.2.3.exe", "AppLock-Setup-1.2.3.exe.sha256", "AppLock-1.2.3-osx-arm64.zip",
         "AppLock-1.2.3-osx-x64.zip", "AppLock-1.2.3-source.zip",
         "AppLock-1.2.3-SHA256SUMS.txt", "AppLock.app/Contents/Info.plist",
     }

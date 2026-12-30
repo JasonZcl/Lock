@@ -27,6 +27,12 @@ jobs:
           python-version: '3.13'
       - name: Verify tracked files, project paths, documentation and release ignore rules
         run: python tools/check-repository.py
+      - name: Test installer checksum handling in both PowerShell versions
+        shell: pwsh
+        run: |
+          ./tests/ReleaseTests/WindowsChecksums.ps1
+          powershell.exe -NoProfile -NonInteractive -File ./tests/ReleaseTests/WindowsChecksums.ps1
+          if ($LASTEXITCODE) { throw 'Windows PowerShell checksum tests failed' }
       - name: Build, test desktop and verify isolated Windows service
         shell: pwsh
         run: |
@@ -40,7 +46,7 @@ jobs:
               throw "$suite failed"
             }
           }
-      - name: Verify the self-contained Windows payload and isolated startup
+      - name: Verify self-contained Windows output and native libraries
         shell: pwsh
         run: |
           ./publish.ps1 -SelfContained
@@ -50,8 +56,7 @@ jobs:
               throw "Expected the $name runtime library without its native debug symbols"
             }
           }
-          ./tools/WindowsSmoke.ps1 -PublishDir $payload
-      - name: Build the Windows installer and preview a checksum-verified upgrade
+      - name: Test isolated startup, build the Windows installer and verify both assets
         if: success() || failure()
         id: installer
         shell: pwsh
@@ -61,14 +66,10 @@ jobs:
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
           }
-          ./build-installer.ps1 -SelfContained
-          $name = "AppLock-Setup-$version.exe"
-          $candidate = "build/packages/$name"
-          $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $name" | Set-Content -LiteralPath "build/packages/AppLock-$version-SHA256SUMS.txt" -Encoding ascii
-          ./tools/update.ps1 -PackageDirectory build/packages -WhatIf
-          powershell.exe -NoProfile -NonInteractive -File ./tools/update.ps1 -PackageDirectory build/packages -WhatIf
-          if ($LASTEXITCODE) { throw 'Upgrade preview failed under Windows PowerShell' }
+          ./tools/prepare-release.ps1 -WindowsOnly
+          $candidate = "artifacts/win-x64/$version/AppLock-Setup-$version.exe"
+          powershell.exe -NoProfile -NonInteractive -File ./tools/prepare-release.ps1 -WindowsOnly -VerifyOnly
+          if ($LASTEXITCODE) { throw 'Release verification failed under Windows PowerShell' }
           if (git status --porcelain) { throw 'Packaging changed the source checkout' }
           "APPLOCK_INSTALLER=$candidate" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Check out the pinned 2.0.0 sources for the upgrade test
